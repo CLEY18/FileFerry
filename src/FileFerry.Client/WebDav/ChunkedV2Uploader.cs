@@ -136,7 +136,9 @@ internal sealed class ChunkedV2Uploader
         using (var wipe = wiped.Value)
         {
             var code = (int)wipe.StatusCode;
-            if (code is not (404 or (>= 200 and <= 299)))
+            // 207 is 2xx by class and a partial verdict by the RFC - chunks that survived the
+            // refusal would sit under the new upload's offsets
+            if (code is 207 or not (404 or (>= 200 and <= 299)))
             {
                 return DavTransport.ToSyncError("DELETE uploads", transferId, wipe);
             }

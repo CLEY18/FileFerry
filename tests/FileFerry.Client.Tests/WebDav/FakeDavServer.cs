@@ -63,6 +63,12 @@ public sealed class FakeDavServer : IDisposable
     public HttpStatusCode? RefuseUploadsDelete { get; set; }
 
     /// <summary>
+    /// If set — every DELETE under files answers 207 Multi-Status with one locked member and
+    /// deletes nothing: the RFC's "part of it survived" verdict the status class alone hides.
+    /// </summary>
+    public bool AnswerFileDeleteWith207 { get; set; }
+
+    /// <summary>
     /// Start the server on a random free port (both roots: files and uploads).
     /// </summary>
     public FakeDavServer()
@@ -466,6 +472,17 @@ public sealed class FakeDavServer : IDisposable
 
     private async Task<bool> DeleteAsync(HttpListenerResponse response, RemotePath path)
     {
+        if (AnswerFileDeleteWith207)
+        {
+            await RespondAsync(
+                response,
+                (HttpStatusCode)207,
+                """<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"><d:response><d:href>/</d:href>"""
+                + """<d:propstat><d:prop/><d:status>HTTP/1.1 423 Locked</d:status></d:propstat></d:response></d:multistatus>""")
+                .ConfigureAwait(false);
+            return true; // nothing was deleted - the 207 says so
+        }
+
         var deleted = await _store.DeleteAsync(path, CancellationToken.None).ConfigureAwait(false);
         await RespondAsync(response, deleted.IsSuccess
             ? HttpStatusCode.NoContent

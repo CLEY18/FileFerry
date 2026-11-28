@@ -150,6 +150,24 @@ public sealed class ChunkedUploadTests : IDisposable
     }
 
     /// <summary>
+    /// 207 Multi-Status is 2xx by class and a partial verdict by the RFC: a wipe answered with a
+    /// surviving member leaves the site unclean exactly like a outright refusal does.
+    /// </summary>
+    [Fact]
+    public async Task SiteWipeAnsweredMultiStatus_FailsTheUpload()
+    {
+        var store = _server.CreateStore(TinyChunks);
+        var payload = RandomBytes(500);
+        _server.SeedAbandonedTransfer("multi.bin", 500, new byte[500]);
+        _server.RefuseUploadsDelete = (HttpStatusCode)207; // "partly deleted" is not deleted
+
+        var written = await store.WriteAsync(RemotePath.Parse("multi.bin"), new MemoryStream(payload), CT);
+
+        Assert.True(written.IsFailure);
+        Assert.Equal(0, _server.CountChunkPuts());
+    }
+
+    /// <summary>
     /// The stream "lied" about its length (ended early) — failure without writing the target and without garbage.
     /// </summary>
     [Fact]

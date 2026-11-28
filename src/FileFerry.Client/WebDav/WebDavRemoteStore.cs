@@ -203,6 +203,16 @@ public sealed class WebDavRemoteStore : IWritableRemoteStore
         }
 
         using var response = sent.Value;
+        // 207 is 2xx by class but a partial verdict by the RFC: some member of the subtree was
+        // not deleted. Certifying such an answer moves the baseline over live server leftovers,
+        // which return as phantom adds run after run - a refusal is the only honest reading.
+        if ((int)response.StatusCode == 207)
+        {
+            return Result<Ok, SyncError>.Failure(SyncError.Of(
+                ErrorKind.Conflict,
+                $"DELETE '{path}': the server answered 207 Multi-Status - part of the target was not deleted."));
+        }
+
         return response.IsSuccessStatusCode
             ? Result<Ok, SyncError>.Success()
             : Result<Ok, SyncError>.Failure(DavTransport.ToSyncError("DELETE", path.ToString(), response));
