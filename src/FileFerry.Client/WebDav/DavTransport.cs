@@ -22,6 +22,27 @@ internal sealed class DavTransport
     internal const int MetadataBodyCapBytes = 8 * 1024 * 1024;
 
     /// <summary>
+    /// Silence between two metadata answer bytes that names a dead server: an answer that stops
+    /// mid-body is released as a network failure instead of holding the run until its
+    /// cancellation. Generous on purpose — it catches a gone server, not a busy one.
+    /// </summary>
+    private static readonly TimeSpan ReadStallBound = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// The window for a server's answer to a request that carries no file: one that accepts the
+    /// connection and then falls silent is released as a network failure instead of holding the
+    /// run. Uploads are exempt on purpose — an honest upload on a weak link has no meaningful
+    /// deadline, and only the run's cancellation knows when its work is no longer wanted.
+    /// </summary>
+    private static readonly TimeSpan AnswerWaitBound = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// What still counts as "carries no file": the PROPFIND document is a few hundred bytes;
+    /// a body of unknown length is a streamed transfer and stays exemption's own.
+    /// </summary>
+    private const long AnswerWaitExemptBodyBytes = 64 * 1024;
+
+    /// <summary>
     /// PROPFIND body: the set of properties the engine needs from each entry.
     /// </summary>
     internal const string PropfindBody =
@@ -92,6 +113,11 @@ internal sealed class DavTransport
 
             return Result<HttpResponseMessage, SyncError>.Success(response);
         }
+        catch (AnswerStallException stall)
+        {
+            // the request reached the server - the answer did not reach us: a different sentence
+            return Result<HttpResponseMessage, SyncError>.Failure(SyncError.Of(ErrorKind.Network, stall.Message, stall));
+        }
         catch (Exception exc) when (IsNetworkFailure(exc, ct))
         {
             return Result<HttpResponseMessage, SyncError>.Failure(
@@ -125,7 +151,8 @@ internal sealed class DavTransport
     /// Reads a metadata answer as text up to <see cref="MetadataBodyCapBytes"/> — counting the
     /// bytes the caller actually receives (an inflated gzip body is caught decoded, not on the
     /// wire). Over the cap the answer is refused with <see cref="ErrorKind.Unknown"/>; nothing
-    /// beyond the cap is ever materialised.
+    /// beyond the cap is ever materialised. A silence between two reads over the bound is a
+    /// network failure, not a held run.
     /// </summary>
     public static async Task<Result<string, SyncError>> ReadBodyCappedAsync(
         HttpResponseMessage response, string what, CancellationToken ct)
@@ -135,8 +162,27 @@ internal sealed class DavTransport
         var block = new byte[81_920];
         long total = 0;
         int read;
-        while ((read = await body.ReadAsync(block, ct).ConfigureAwait(false)) > 0)
+        while (true)
         {
+            try
+            {
+                read = await body.ReadAsync(block, ct).AsTask().WaitAsync(ReadStallBound, ct).ConfigureAwait(false);
+            }
+            catch (Exception stall) when (
+                stall is TimeoutException
+                || (stall is OperationCanceledException && !ct.IsCancellationRequested))
+            {
+                // the wait, not the caller, expired — the server stopped answering mid-body
+                return Result<string, SyncError>.Failure(SyncError.Of(
+                    ErrorKind.Network,
+                    $"{what} stalled: no answer bytes for {(int)ReadStallBound.TotalSeconds} s.", stall));
+            }
+
+            if (read <= 0)
+            {
+                break;
+            }
+
             total += read;
             if (total > MetadataBodyCapBytes)
             {
@@ -170,6 +216,39 @@ internal sealed class DavTransport
         request.Headers.TryAddWithoutValidation(
             "Authorization",
             "Basic " + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{_userName}:{token}")));
-        return await _httpClient.SendAsync(request, completion, ct).ConfigureAwait(false);
+
+        var sent = _httpClient.SendAsync(request, completion, ct);
+        var carriesNoFile = request.Content is null
+            || request.Content.Headers.ContentLength is { } bodyBytes && bodyBytes <= AnswerWaitExemptBodyBytes;
+        if (!carriesNoFile)
+        {
+            return await sent.ConfigureAwait(false);
+        }
+
+        try
+        {
+            return await sent.WaitAsync(AnswerWaitBound, ct).ConfigureAwait(false);
+        }
+        catch (Exception stall) when (
+            stall is TimeoutException
+            || (stall is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            // the abandoned send may still answer after the window closed - a late response goes
+            // back to the pool instead of stranding its connection
+            _ = sent.ContinueWith(
+                static completed => completed.Result.Dispose(),
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnRanToCompletion,
+                TaskScheduler.Default);
+            throw new AnswerStallException(
+                $"{request.Method} '{request.RequestUri?.AbsolutePath}' was accepted and then answered with "
+                + $"{(int)AnswerWaitBound.TotalSeconds} s of silence.");
+        }
     }
+
+    /// <summary>
+    /// A bounded call outlived its answer window. Carries its own sentence: a server that fell
+    /// silent is not "a request that never reached the server".
+    /// </summary>
+    private sealed class AnswerStallException(string message) : Exception(message);
 }
