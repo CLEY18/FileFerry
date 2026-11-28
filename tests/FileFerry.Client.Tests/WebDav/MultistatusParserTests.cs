@@ -121,6 +121,26 @@ public sealed class MultistatusParserTests
         Assert.Equal(ErrorKind.Unknown, parsed.Error.Kind);
     }
 
+    /// <summary>
+    /// The account login itself written in Cyrillic: the server escapes it in every href of the
+    /// body while the configured base address carries it escaped too — the prefix must be decoded
+    /// with the same rule as the href, or the whole listing reads as somebody else's tree.
+    /// </summary>
+    [Fact]
+    public void Parse_NonAsciiAccount_ResolvesBothSidesOfThePrefix()
+    {
+        const string cyrillicPrefix = "/remote.php/dav/files/%D0%90%D0%9D%D0%9D%D0%90/"; // a Cyrillic login, escaped on the wire
+        var xml = RootListing.Replace("/remote.php/dav/files/anna/", "/remote.php/dav/files/%D0%90%D0%9D%D0%9D%D0%90/");
+
+        var parsed = MultistatusParser.Parse(xml, cyrillicPrefix);
+
+        Assert.True(parsed.IsSuccess, parsed.IsFailure ? parsed.Error.Message : string.Empty);
+        var byPath = parsed.Value.ToDictionary(static e => e.Path.ToString());
+        Assert.Equal(4, byPath.Count);
+        Assert.Equal(EntryKind.Directory, byPath["sync/Розділ"].Kind); // both account and name segments decoded
+        Assert.Equal(EntryKind.File, byPath["sync/report 2026.pdf"].Kind);
+    }
+
     [Fact]
     public void Parse_MalformedXml_FailsWithUnknown()
     {

@@ -81,7 +81,10 @@ public static class MultistatusParser
         }
 
         var decoded = Uri.UnescapeDataString(trimmed);
-        var prefix = hrefPrefix.TrimEnd('/');
+        // the prefix decodes under the same rule as the href: the account login itself can be
+        // written outside ASCII, and the configured base address carries it escaped - comparing
+        // a decoded href against an escaped prefix would disown the account's whole tree
+        var prefix = Uri.UnescapeDataString(hrefPrefix.TrimEnd('/'));
         if (decoded == prefix)
         {
             path = RemotePath.Root; // the pair's root entry itself
