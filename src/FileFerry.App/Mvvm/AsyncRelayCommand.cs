@@ -45,26 +45,51 @@ public sealed class AsyncRelayCommand : ICommand
     /// <inheritdoc />
     public async void Execute(object? parameter)
     {
-        _cts = new CancellationTokenSource();
+        // The promise above is enforced here: the disable signal reaches a button one posted hop
+        // after the tap that started the run, and a view-model invoking Execute directly never
+        // passes a button at all. Without this door a second concurrent run would overwrite
+        // _cts, and the first finisher would dispose the second run's source out from under it.
+        if (!CanExecute(parameter))
+        {
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _cts = cts;
         IsRunning = true;
         Raise();
         try
         {
-            await _execute(parameter, _cts.Token).ConfigureAwait(false);
+            await _execute(parameter, cts.Token).ConfigureAwait(false);
         }
         finally
         {
             IsRunning = false;
-            _cts.Dispose();
-            _cts = null;
+            cts.Dispose();
+            if (ReferenceEquals(_cts, cts))
+            {
+                _cts = null; // this run's own source only - the field is not a claim on a newer one
+            }
+
             Raise();
         }
     }
 
     /// <summary>
-    /// Cancel the current invocation (the user closed the screen).
+    /// Cancel the current invocation (the user closed the screen). A run that completed between
+    /// reading the source and cancelling it has nothing left to cancel — that race is a no-op.
     /// </summary>
-    public void Cancel() => _cts?.Cancel();
+    public void Cancel()
+    {
+        try
+        {
+            _cts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // the finisher disposed the source on another thread in this instant
+        }
+    }
 
     /// <summary>
     /// Re-evaluate <see cref="CanExecute"/> (the VM changed the availability condition, e.g. IsBusy).
