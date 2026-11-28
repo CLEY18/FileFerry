@@ -102,6 +102,9 @@ internal sealed class DavTransport
         CancellationToken ct = default,
         Func<bool>? beforeRetry = null)
     {
+        // the verb for the failure sentence is taken once, from a factory call made for exactly
+        // that purpose - the catch must not rebuild a request just to ask it its own name
+        var verb = requestFactory().Method;
         try
         {
             var response = await SendOnceAsync(requestFactory, completion, ct).ConfigureAwait(false);
@@ -121,7 +124,7 @@ internal sealed class DavTransport
         catch (Exception exc) when (IsNetworkFailure(exc, ct))
         {
             return Result<HttpResponseMessage, SyncError>.Failure(
-                SyncError.Of(ErrorKind.Network, $"{requestFactory().Method} request never reached the server: {exc.Message}", exc));
+                SyncError.Of(ErrorKind.Network, $"{verb} request never reached the server: {exc.Message}", exc));
         }
     }
 

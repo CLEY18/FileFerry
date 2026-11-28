@@ -150,7 +150,6 @@ public sealed class OperationExecutor
             if (entry.Operation.IsDelete && entry.Operation.After?.IsDirectory != true
                 && !stashSources.Contains(entry.Operation.Path))
             {
-                await UpdateAsync(context.Pair.Id, entry, JournalState.Failed, ct).ConfigureAwait(false);
                 await QuarantineAsync(context.Pair.Id, ct).ConfigureAwait(false);
                 return new ExecutionReport(applied, entry.Operation, SyncError.Of(
                     ErrorKind.Conflict,
@@ -161,7 +160,8 @@ public sealed class OperationExecutor
             var result = await ExecuteSafelyAsync(entry.Operation, sides, ct).ConfigureAwait(false);
             if (result.IsFailure)
             {
-                await UpdateAsync(context.Pair.Id, entry, JournalState.Failed, ct).ConfigureAwait(false);
+                // no Failed stamp here: the quarantine clears this very journal below, and a resume
+                // replays Planned and Failed identically — the row state was never read by anyone
                 await QuarantineAsync(context.Pair.Id, ct).ConfigureAwait(false);
                 return new ExecutionReport(applied, entry.Operation, result.Error);
             }
