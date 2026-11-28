@@ -15,6 +15,8 @@
   <data name="WelcomeConnect" xml:space="preserve"><value>Підключитися</value></data>
   <data name="WelcomeManualIp" xml:space="preserve"><value>Ввести IP вручну</value></data>
   <data name="SettingsTitle" xml:space="preserve"><value>Налаштування</value></data>
+  <data name="ScreenLoadFailedTitle" xml:space="preserve"><value>Не вдалося завантажити дані</value></data>
+  <data name="ScreenLoadFailedBody" xml:space="preserve"><value>Екран досі показує попередні дані. {0}</value></data>
   <data name="ErrorHostInvalid" xml:space="preserve"><value>Адреса сервера виглядає недійсною. Перевірте її й спробуйте ще раз.</value></data>
   <data name="WelcomeCleartextTitle" xml:space="preserve"><value>Під'єднатися без шифрування?</value></data>
   <data name="WelcomeCleartextBody" xml:space="preserve"><value>Ваш вхід і кожен прогін синхронізації йтимуть мережею відкритим текстом. Продовжуйте лише в мережі, якій довіряєте.</value></data>

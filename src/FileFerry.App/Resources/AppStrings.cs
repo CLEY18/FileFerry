@@ -72,6 +72,17 @@ public static class AppStrings
     public static string SettingsTitle => Get();
 
     /// <summary>
+    /// Title of the notice when a screen's data reload failed while the screen kept its rows.
+    /// </summary>
+    public static string ScreenLoadFailedTitle => Get();
+
+    /// <summary>
+    /// Body of the reload-failure notice: the screen keeps showing the previous data, and the
+    /// reason is named.
+    /// </summary>
+    public static string ScreenLoadFailedBody => Get();
+
+    /// <summary>
     /// Inline error on the welcome screen: the address failed normalization.
     /// </summary>
     public static string ErrorHostInvalid => Get();

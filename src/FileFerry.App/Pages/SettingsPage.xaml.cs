@@ -23,4 +23,11 @@ public sealed partial class SettingsPage : ContentPage
         base.OnAppearing();
         _ = _viewModel.RefreshAsync(CancellationToken.None);
     }
+
+    /// <inheritdoc />
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        _viewModel.Detach(); // confirmations must not outlive the screen that asked for them
+    }
 }

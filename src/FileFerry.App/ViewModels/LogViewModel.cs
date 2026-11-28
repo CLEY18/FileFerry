@@ -21,13 +21,15 @@ public sealed class LogViewModel : Mvvm.ObservableObject
 
     private readonly IFolderPairRepository _pairs;
     private readonly ISyncStateRepository _state;
+    private readonly IAppDialogs _dialogs;
     private IReadOnlyList<LogRow> _allRows = [];
     private bool _isEmpty = true;
 
-    public LogViewModel(IFolderPairRepository pairs, ISyncStateRepository state)
+    public LogViewModel(IFolderPairRepository pairs, ISyncStateRepository state, IAppDialogs dialogs)
     {
         _pairs = pairs;
         _state = state;
+        _dialogs = dialogs;
 
         Filters =
         [
@@ -92,6 +94,15 @@ public sealed class LogViewModel : Mvvm.ObservableObject
         catch (OperationCanceledException)
         {
             // the screen was closed while reading
+        }
+        catch (Exception ex)
+        {
+            // a reload that fails silently leaves the journal on stale rows with no trace
+            await _dialogs.ShowAlertAsync(
+                AppStrings.ScreenLoadFailedTitle,
+                string.Format(AppStrings.ScreenLoadFailedBody, ex.Message),
+                AppStrings.HelpOk,
+                CancellationToken.None);
         }
     }
 

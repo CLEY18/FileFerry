@@ -139,6 +139,15 @@ public sealed class StashViewModel : Mvvm.ObservableObject
         {
             // the screen was closed while reading
         }
+        catch (Exception ex)
+        {
+            // a reload that fails silently leaves the buffer list on stale rows with no trace
+            await _dialogs.ShowAlertAsync(
+                AppStrings.ScreenLoadFailedTitle,
+                string.Format(AppStrings.ScreenLoadFailedBody, ex.Message),
+                AppStrings.HelpOk,
+                CancellationToken.None);
+        }
     }
 
     /// <summary>

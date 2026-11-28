@@ -179,11 +179,13 @@ public sealed class MainActivity : MauiAppCompatActivity
 
     /// <summary>
     /// Prepares the TCS awaiting the picker result (used by <c>AndroidSafFolderPicker</c>).
+    /// A second pick may not swallow the first: whoever waits on the replaced source would wait
+    /// forever for a picker that was already superseded, so the abandoned source is cancelled first.
     /// </summary>
     internal static TaskCompletionSource<PickedFolder?> PrepareTreePick()
     {
         var tcs = new TaskCompletionSource<PickedFolder?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _pendingTreePick = tcs;
+        Interlocked.Exchange(ref _pendingTreePick, tcs)?.TrySetCanceled();
         return tcs;
     }
 }

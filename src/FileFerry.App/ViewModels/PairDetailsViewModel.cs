@@ -478,6 +478,15 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
         {
             // the screen was closed while reading — the state is no longer needed
         }
+        catch (Exception ex)
+        {
+            // a reload that fails silently leaves the screen on stale rows with no trace
+            await _dialogs.ShowAlertAsync(
+                AppStrings.ScreenLoadFailedTitle,
+                string.Format(AppStrings.ScreenLoadFailedBody, ex.Message),
+                AppStrings.HelpOk,
+                CancellationToken.None);
+        }
         finally
         {
             await Application.Current!.Dispatcher.DispatchAsync(() => IsBusy = false);

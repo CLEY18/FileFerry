@@ -144,15 +144,42 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
     /// </summary>
     public async Task RefreshAsync(CancellationToken ct)
     {
-        ApplyThemeSelection();
-        DefaultIntervalText = ScheduleLabel(_settings.DefaultSchedule);
-        _wifiOnlyDefault = _settings.DefaultWifiOnly;
-        Raise(nameof(WifiOnlyDefault));
-        BatteryStatusText = _battery.IsIgnored ? AppStrings.BatteryIgnored : AppStrings.BatteryNotIgnored;
+        try
+        {
+            ApplyThemeSelection();
+            DefaultIntervalText = ScheduleLabel(_settings.DefaultSchedule);
+            _wifiOnlyDefault = _settings.DefaultWifiOnly;
+            Raise(nameof(WifiOnlyDefault));
+            BatteryStatusText = _battery.IsIgnored ? AppStrings.BatteryIgnored : AppStrings.BatteryNotIgnored;
 
-        var accounts = await _accounts.ListAsync(ct);
-        await Application.Current!.Dispatcher.DispatchAsync(() =>
-            AccountLine = accounts.Count > 0 ? $"{accounts[0].UserName}@{new Uri(accounts[0].BaseUrl).Host}" : AppStrings.AccountChipEmpty);
+            var accounts = await _accounts.ListAsync(ct);
+            await Application.Current!.Dispatcher.DispatchAsync(() =>
+                AccountLine = accounts.Count > 0 ? $"{accounts[0].UserName}@{new Uri(accounts[0].BaseUrl).Host}" : AppStrings.AccountChipEmpty);
+        }
+        catch (OperationCanceledException)
+        {
+            // the screen was closed while reading
+        }
+        catch (Exception ex)
+        {
+            // a reload that fails silently leaves the screen on stale values with no trace
+            await _dialogs.ShowAlertAsync(
+                AppStrings.ScreenLoadFailedTitle,
+                string.Format(AppStrings.ScreenLoadFailedBody, ex.Message),
+                AppStrings.HelpOk,
+                CancellationToken.None);
+        }
+    }
+
+    /// <summary>
+    /// The screen is gone by any path (page.OnDisappearing): the logout confirmation and the
+    /// interval sheet must not outlive it - an answer arriving after the departure would delete
+    /// the account or rewrite defaults from a screen the user already left.
+    /// </summary>
+    public void Detach()
+    {
+        LogoutCommand.Cancel();
+        ChangeDefaultIntervalCommand.Cancel();
     }
 
     /// <summary>

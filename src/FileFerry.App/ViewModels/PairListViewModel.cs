@@ -164,6 +164,19 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
         {
             await ReloadAsync(ct);
         }
+        catch (OperationCanceledException)
+        {
+            // the screen was closed while reading
+        }
+        catch (Exception ex)
+        {
+            // a reload that fails silently leaves the list on stale cards with no trace
+            await _dialogs.ShowAlertAsync(
+                AppStrings.ScreenLoadFailedTitle,
+                string.Format(AppStrings.ScreenLoadFailedBody, ex.Message),
+                AppStrings.HelpOk,
+                CancellationToken.None);
+        }
         finally
         {
             await Application.Current!.Dispatcher.DispatchAsync(() => IsBusy = false);
