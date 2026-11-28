@@ -202,6 +202,41 @@ public sealed class ConflictResolutionRunTests
         Assert.Equal("EventResolvedServer", resolved.Phrase().Key);
     }
 
+    /// <summary>
+    /// The resolution promises the same recovery contract as a plain run: an unexpected storage
+    /// error must reach the screen as a failure with a failed run-log, never as an exception —
+    /// the command wrapper runs its delegate async void, so a leak there is a dead process.
+    /// </summary>
+    [Fact]
+    public async Task Resolve_UnexpectedStorageError_FailsAsResult_AndLogsTheFailedRun()
+    {
+        await SeedLocalAsync("a.txt", "A");
+
+        var result = await EngineCore(null, new PoisonedState(_state)).ResolveConflictAsync(
+            _pair.Id, RelativePath.Parse("a.txt"), KeepSide.Local, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(ErrorKind.Unknown, result.Error.Kind); // the last-resort guard maps the bug as the run does
+        var log = (await _state.RecentRunsAsync(_pair.Id, 5, CancellationToken.None)).Single();
+        Assert.Equal(SyncRunOutcome.Failed, log.Outcome);
+    }
+
+    /// <summary>
+    /// The folder-action overload carries the identical promise: the guard belongs to the
+    /// resolution contract, not to one of its two doors.
+    /// </summary>
+    [Fact]
+    public async Task FolderAction_UnexpectedStorageError_FailsAsResultNotException()
+    {
+        await SeedLocalAsync("a.txt", "A");
+
+        var result = await EngineCore(null, new PoisonedState(_state)).ResolveConflictAsync(
+            _pair.Id, RelativePath.Parse("docs"), FolderAction.RenameLocal, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(ErrorKind.Unknown, result.Error.Kind);
+    }
+
     // --- folder-conflict actions (rename/delete on either side) ---
 
     [Fact]
@@ -486,6 +521,32 @@ public sealed class ConflictResolutionRunTests
             ct.ThrowIfCancellationRequested();
             return inner.ReplaceBaselineAsync(pairId, baseline, ct);
         }
+
+        public Task AppendJournalAsync(Guid pairId, JournalEntry entry, CancellationToken ct) =>
+            inner.AppendJournalAsync(pairId, entry, ct);
+
+        public Task<IReadOnlyList<JournalEntry>> LoadJournalAsync(Guid pairId, CancellationToken ct) =>
+            inner.LoadJournalAsync(pairId, ct);
+
+        public Task ClearJournalAsync(Guid pairId, CancellationToken ct) => inner.ClearJournalAsync(pairId, ct);
+
+        public Task SaveRunLogAsync(SyncRunLog runLog, CancellationToken ct) => inner.SaveRunLogAsync(runLog, ct);
+
+        public Task<IReadOnlyList<SyncRunLog>> RecentRunsAsync(Guid pairId, int limit, CancellationToken ct) =>
+            inner.RecentRunsAsync(pairId, limit, ct);
+    }
+
+    /// <summary>
+    /// The shape storage takes when a read dies under it in a way the Result contract cannot
+    /// express: the baseline read throws, everything else passes through.
+    /// </summary>
+    private sealed class PoisonedState(ISyncStateRepository inner) : ISyncStateRepository
+    {
+        public Task<IReadOnlyList<FileSnapshot>> LoadBaselineAsync(Guid pairId, CancellationToken ct) =>
+            throw new InvalidOperationException("a stored row no reader can carry");
+
+        public Task ReplaceBaselineAsync(Guid pairId, IReadOnlyList<FileSnapshot> baseline, CancellationToken ct) =>
+            inner.ReplaceBaselineAsync(pairId, baseline, ct);
 
         public Task AppendJournalAsync(Guid pairId, JournalEntry entry, CancellationToken ct) =>
             inner.AppendJournalAsync(pairId, entry, ct);

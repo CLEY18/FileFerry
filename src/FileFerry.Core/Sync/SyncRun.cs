@@ -372,6 +372,15 @@ public sealed class SyncRun
                 return Result<SyncRunReport, SyncError>.Success(
                     new SyncRunReport(runId, SyncRunOutcome.Cancelled, 0, 0, 0, null));
             }
+            catch (Exception ex)
+            {
+                // the same last resort as a plain run (the doc promises one recovery contract): the
+                // screen invokes this through an async-void command, so an escaping exception would
+                // kill the process instead of reading as a failed resolution.
+                return await FailAsync(runId, pairId, startedAt,
+                    SyncError.Of(ErrorKind.Unknown, $"{ex.GetType().Name}: {ex.Message}", ex),
+                    EventPhrases.FailPipeline, events).ConfigureAwait(false);
+            }
         }
     }
 
@@ -410,6 +419,14 @@ public sealed class SyncRun
                 await SaveRunAsync(runId, pairId, startedAt, SyncRunOutcome.Cancelled, events).ConfigureAwait(false);
                 return Result<SyncRunReport, SyncError>.Success(
                     new SyncRunReport(runId, SyncRunOutcome.Cancelled, 0, 0, 0, null));
+            }
+            catch (Exception ex)
+            {
+                // last resort, identical to the keep-side door and to the plain run: the resolution
+                // contract is Result + cancellation, everything else is a bug the log must record.
+                return await FailAsync(runId, pairId, startedAt,
+                    SyncError.Of(ErrorKind.Unknown, $"{ex.GetType().Name}: {ex.Message}", ex),
+                    EventPhrases.FailPipeline, events).ConfigureAwait(false);
             }
         }
     }
