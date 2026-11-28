@@ -86,7 +86,8 @@ public sealed class SyncWorker : Worker
     }
 
     /// <summary>
-    /// Body: dataSync FGS (best-effort) → one <see cref="SyncRun"/> → WorkManager result.
+    /// Body: acceptance at the hub → dataSync FGS for the accepted run only (best-effort) →
+    /// one <see cref="SyncRun"/> → WorkManager result.
     /// </summary>
     private async Task<ListenableWorker.Result> RunAsync()
     {
@@ -100,20 +101,18 @@ public sealed class SyncWorker : Worker
 
         var pairId = Guid.Parse(raw);
         var pairName = InputData?.GetString(PairNameKey);
-        TryEnterForeground(context, pairName);
 
         var run = provider.GetRequiredService<SyncRun>();
         var status = provider.GetRequiredService<Services.SyncStatusService>();
         using var registration = status.Begin(pairId); // Worker→UI hub (#3)
         if (registration is null)
         {
-            if (context is not null)
-            {
-                SyncForeground.Dismiss(context);
-            }
-
+            // a refused trigger did no transfer, so it must not dress one up: the documented rule
+            // gives the service to an active transfer only - no enter means no dismissal either
             return ListenableWorker.Result.InvokeSuccess()!;
         }
+
+        TryEnterForeground(context, pairName);
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, registration.Token);
         // a "Now" job is the owner's direct order: it runs a paused pair too (the pause guards the
