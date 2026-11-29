@@ -237,6 +237,35 @@ public sealed class ConflictResolutionRunTests
         Assert.Equal(ErrorKind.Unknown, result.Error.Kind);
     }
 
+    /// <summary>
+    /// Maintenance mode is one gate for both doors: the plain run refuses it before a single
+    /// scan, and a resolution must not walk into it either — the pipeline rewrites both sides
+    /// of the record step by step, so a server that answers connections but serves nothing
+    /// useful would leave the record half-resolved. The refusal is the plain run's: same kind,
+    /// before any write of the resolution.
+    /// </summary>
+    [Fact]
+    public async Task Resolution_MaintenanceMode_RefusedBeforeAnyWrite()
+    {
+        await CreateConflictAsync("LOCAL-A", "REMOTE-B");
+        _probe.Response = Result<ServerStatus, SyncError>.Success(
+            new ServerStatus("30.0.0", MaintenanceMode: true));
+
+        var result = await Engine().ResolveConflictAsync(
+            _pair.Id, RelativePath.Parse("a.txt"), KeepSide.Server, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(ErrorKind.ServerGone, result.Error.Kind);
+        // the refusal precedes step one: the conflict's shape (foreign copies on both sides)
+        // stands untouched, no resolution journal was opened, and the run-log records the failure
+        Assert.NotEmpty(CopyNames(await LocalNamesAsync()));
+        Assert.NotEmpty(CopyNames(await RemoteNamesAsync()));
+        Assert.Empty(await _state.LoadJournalAsync(_pair.Id, CancellationToken.None));
+        Assert.Contains(
+            (await _state.RecentRunsAsync(_pair.Id, 5, CancellationToken.None)),
+            static log => log.Outcome == SyncRunOutcome.Failed);
+    }
+
     // --- folder-conflict actions (rename/delete on either side) ---
 
     [Fact]

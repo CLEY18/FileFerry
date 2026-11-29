@@ -458,6 +458,17 @@ public sealed class SyncRun
                 EventPhrases.FailProbe, events).ConfigureAwait(false);
         }
 
+        if (status.Value.MaintenanceMode)
+        {
+            // the plain run's gate belongs to this door too: resolution rewrites both sides of
+            // the record step by step, and a maintenance server that answers but serves nothing
+            // would leave the record half-resolved mid-window - refused before any write, same
+            // kind and phrase as the plain run's refusal
+            var maintenance = SyncError.Of(ErrorKind.ServerGone, "status.php reported maintenance=true.");
+            return await FailAsync(runId, pairId, startedAt, maintenance,
+                EventPhrases.FailMaintenance, events).ConfigureAwait(false);
+        }
+
         var baseline = await _state.LoadBaselineAsync(pairId, ct).ConfigureAwait(false);
         var localScan = await scope.Local.SnapshotAsync(ct).ConfigureAwait(false);
         if (localScan.IsFailure)
