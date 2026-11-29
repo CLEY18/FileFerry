@@ -86,8 +86,10 @@ public sealed class SyncWorker : Worker
     }
 
     /// <summary>
-    /// Body: acceptance at the hub → dataSync FGS for the accepted run only (best-effort) →
-    /// one <see cref="SyncRun"/> → WorkManager result.
+    /// Body: acceptance at the hub → one <see cref="SyncRun"/>; the dataSync FGS notification
+    /// (best-effort) appears when the run's plan announces work - only a run that really
+    /// transfers owns it - and leaves when its own owner departs, not when any other pair's
+    /// run finishes.
     /// </summary>
     private async Task<ListenableWorker.Result> RunAsync()
     {
@@ -112,33 +114,63 @@ public sealed class SyncWorker : Worker
             return ListenableWorker.Result.InvokeSuccess()!;
         }
 
-        TryEnterForeground(context, pairName);
-
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, registration.Token);
-        // a "Now" job is the owner's direct order: it runs a paused pair too (the pause guards the
-        // schedule, not the person); the periodic job carries no marker and keeps the guard
-        var result = await run
-            .RunAsync(pairId, linked.Token, ignorePaused: InputData?.GetBoolean(RunNowKey, false) ?? false)
-            .ConfigureAwait(false);
 
-        if (context is not null)
+        // the notification means "this pair is transferring", so it waits for the run's plan to
+        // announce work: a trigger the engine gate refuses and a run that found nothing to do
+        // never had a transfer to advertise - and unlike the first applied step, the plan is
+        // announced before the first byte, so a single large upload is covered from its start
+        var firstWork = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnTick(object? sender, EventArgs e)
         {
-            SyncForeground.Dismiss(context);
+            if (status.StatusFor(pairId) is { TotalSteps: > 0 })
+            {
+                firstWork.TrySetResult();
+            }
         }
 
-        return result.IsSuccess
-            ? ListenableWorker.Result.InvokeSuccess()!
-            : result.Error.IsTransient ? ListenableWorker.Result.InvokeRetry()! : ListenableWorker.Result.InvokeFailure()!;
+        status.StateChanged += OnTick;
+        bool ownsNotification = false;
+        try
+        {
+            // a "Now" job is the owner's direct order: it runs a paused pair too (the pause guards
+            // the schedule, not the person); the periodic job carries no marker and keeps the guard
+            var runTask = run.RunAsync(
+                pairId, linked.Token, ignorePaused: InputData?.GetBoolean(RunNowKey, false) ?? false);
+
+            if (await Task.WhenAny(runTask, firstWork.Task).ConfigureAwait(false) == firstWork.Task
+                && !runTask.IsCompleted)
+            {
+                // the plan belongs to a live run of this pair: the gate was ours and work is planned
+                ownsNotification = TryEnterForeground(context, pairName, pairId);
+            }
+
+            var result = await runTask.ConfigureAwait(false);
+            return result.IsSuccess
+                ? ListenableWorker.Result.InvokeSuccess()!
+                : result.Error.IsTransient ? ListenableWorker.Result.InvokeRetry()! : ListenableWorker.Result.InvokeFailure()!;
+        }
+        finally
+        {
+            status.StateChanged -= OnTick;
+            if (ownsNotification && context is not null)
+            {
+                // only this run's own claim leaves; while another pair still transfers, the
+                // shared notification stays - it speaks for the live owners, not for this finisher
+                SyncForeground.ReleaseOwnerAndDismiss(context, pairId);
+            }
+        }
     }
 
     /// <summary>
-    /// Hands the FGS notification to the worker; a system refusal (missing permission) does not cancel the run itself.
+    /// Hands the FGS notification to the worker and claims ownership for the pair; a system
+    /// refusal (missing permission) does not cancel the run itself and claims nothing.
     /// </summary>
-    private void TryEnterForeground(Context? context, string? pairName)
+    private bool TryEnterForeground(Context? context, string? pairName, Guid pairId)
     {
         if (context is null)
         {
-            return;
+            return false;
         }
 
         try
@@ -146,10 +178,13 @@ public sealed class SyncWorker : Worker
             // the binding returns a Java future (not a Task): it is dispatched to the main thread,
             // and we block our own worker thread in DoWork() — there is nothing to await here
             SetForegroundAsync(SyncForeground.Info(context, pairName));
+            SyncForeground.RegisterOwner(pairId);
+            return true;
         }
         catch (Exception)
         {
             // the run stays valid in the background even without FGS — the notification is only honesty with the user
+            return false;
         }
     }
 }

@@ -8,6 +8,9 @@ namespace FileFerry.App;
 /// Notification of the active run for the <c>dataSync</c> FGS (the service lives only for
 /// the duration of the transfer). Channel at <see cref="NotificationImportance.Low"/> — no sound,
 /// no banner; the text carries only the pair's display-name (secrets cannot be here).
+/// One id serves the app because the FGS is one service, but pairs run in parallel — so the
+/// notification carries owners: it appears with the first owner and is dismissed by the last
+/// one leaving, never by whichever worker happened to finish first.
 /// </summary>
 internal static class SyncForeground
 {
@@ -15,6 +18,9 @@ internal static class SyncForeground
     /// Stable notification id of the active run (one per app).
     /// </summary>
     internal const int NotificationId = 4711;
+
+    private static readonly HashSet<Guid> Owners = [];
+    private static readonly object OwnerGate = new();
 
     /// <summary>
     /// <c>ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC</c> (0x1, API 29). The constant is marked
@@ -51,12 +57,36 @@ internal static class SyncForeground
     }
 
     /// <summary>
-    /// Remove the background notification after completion (the FGS itself is already torn down by WorkManager).
+    /// Claim the notification for a pair whose transfer has just been posted (called by the
+    /// worker only after <c>SetForegroundAsync</c> accepted). Idempotent per pair.
     /// </summary>
-    internal static void Dismiss(Context context)
+    internal static void RegisterOwner(Guid pairId)
     {
-        var manager = (NotificationManager)context.GetSystemService(Context.NotificationService)!;
-        manager.Cancel(NotificationId);
+        lock (OwnerGate)
+        {
+            Owners.Add(pairId);
+        }
+    }
+
+    /// <summary>
+    /// Release the pair's claim; the shared notification is cancelled only when the last live
+    /// transfer leaves - one pair finishing must not pull the indicator out from under another
+    /// whose bytes are still moving.
+    /// </summary>
+    internal static void ReleaseOwnerAndDismiss(Context context, Guid pairId)
+    {
+        bool lastOut;
+        lock (OwnerGate)
+        {
+            Owners.Remove(pairId);
+            lastOut = Owners.Count == 0;
+        }
+
+        if (lastOut)
+        {
+            var manager = (NotificationManager)context.GetSystemService(Context.NotificationService)!;
+            manager.Cancel(NotificationId);
+        }
     }
 
     /// <summary>
