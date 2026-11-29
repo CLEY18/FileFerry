@@ -42,7 +42,25 @@ public static class MultistatusParser
                 continue; // a response without href is not a tree entry
             }
 
-            if (!TryRelativeToUser(href, hrefPrefix, out var path, out var isFolder))
+            // the per-entry work reads network data the guard above knows nothing about: an
+            // escaped slash reassembles into extra segments once decoded, so a dot-dot can pass
+            // the prefix check and die in the path parse below - the server's answer, so it
+            // fails the listing as a result, never through the caller. (A malformed percent
+            // escape needs no guard: the decoder leaves it a literal, tested next to this door.)
+            bool inside;
+            RemotePath path;
+            bool isFolder;
+            try
+            {
+                inside = TryRelativeToUser(href, hrefPrefix, out path, out isFolder);
+            }
+            catch (FormatException malformed)
+            {
+                return Result<IReadOnlyList<RemoteEntry>, SyncError>.Failure(SyncError.Of(
+                    ErrorKind.Unknown, $"Multistatus carries an unresolvable href: '{href}'.", malformed));
+            }
+
+            if (!inside)
             {
                 return Result<IReadOnlyList<RemoteEntry>, SyncError>.Failure(SyncError.Of(
                     ErrorKind.Unknown, $"Multistatus contains an href outside the DAV prefix: '{Truncate(href)}'."));

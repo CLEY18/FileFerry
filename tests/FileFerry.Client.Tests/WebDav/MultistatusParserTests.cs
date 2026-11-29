@@ -141,6 +141,56 @@ public sealed class MultistatusParserTests
         Assert.Equal(EntryKind.File, byPath["sync/report 2026.pdf"].Kind);
     }
 
+    /// <summary>
+    /// A name carrying an encoded slash reassembles into extra segments once decoded, so a
+    /// dot-dot can walk past the prefix check that ran on the whole href — the impossible tail
+    /// is the network's answer, and the port answers answers with a failure, never an exception.
+    /// </summary>
+    [Fact]
+    public void Parse_DecodedDotDotTail_FailsTheListingNotTheCaller()
+    {
+        var xml = """
+            <?xml version="1.0"?>
+            <d:multistatus xmlns:d="DAV:">
+              <d:response>
+                <d:href>/remote.php/dav/files/anna/a%2F..%2Fx.txt</d:href>
+                <d:propstat><d:prop><d:getetag>"t1"</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+              </d:response>
+            </d:multistatus>
+            """;
+
+        var leak = Record.Exception(() => MultistatusParser.Parse(xml, Prefix));
+        Assert.Null(leak); // the port speaks results, even to a hostile answer
+        var parsed = MultistatusParser.Parse(xml, Prefix);
+
+        Assert.True(parsed.IsFailure);
+        Assert.Equal(ErrorKind.Unknown, parsed.Error.Kind);
+    }
+
+    /// <summary>
+    /// The decoder's documented kindness: a malformed percent escape is not an attack surface,
+    /// it stays a literal name segment - the listing keeps working, the odd name is just a name.
+    /// Pinned here so a future swap of the decoder cannot silently turn kindness into a refusal.
+    /// </summary>
+    [Fact]
+    public void Parse_MalformedEscape_StaysALiteralName()
+    {
+        var xml = """
+            <?xml version="1.0"?>
+            <d:multistatus xmlns:d="DAV:">
+              <d:response>
+                <d:href>/remote.php/dav/files/anna/bad%zz.txt</d:href>
+                <d:propstat><d:prop><d:getetag>"t2"</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+              </d:response>
+            </d:multistatus>
+            """;
+
+        var parsed = MultistatusParser.Parse(xml, Prefix);
+
+        Assert.True(parsed.IsSuccess);
+        Assert.Equal("bad%zz.txt", Assert.Single(parsed.Value).Path.ToString());
+    }
+
     [Fact]
     public void Parse_MalformedXml_FailsWithUnknown()
     {
