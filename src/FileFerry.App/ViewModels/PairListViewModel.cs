@@ -28,6 +28,7 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
 
     private readonly WelcomeGate _gate;
     private bool _isRefreshing;
+    private bool _detached; // hub callbacks must not resurrect the screen they raced (see Detach)
     public PairListViewModel(
         IFolderPairRepository pairs,
         IAccountRepository accounts,
@@ -157,6 +158,7 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
     /// </summary>
     public async Task RefreshAsync(CancellationToken ct = default)
     {
+        _detached = false; // this is the attach point: an appearing screen is alive again
         _status.StateChanged -= OnStatusChanged; // the subscription is idempotent: OnAppearing may fire more than once
         _status.StateChanged += OnStatusChanged;
         IsBusy = true;
@@ -281,6 +283,13 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
 
         await Application.Current!.Dispatcher.DispatchAsync(async () =>
         {
+            if (_detached)
+            {
+                // a reload that finished after the departure must not paint a gone screen,
+                // much less push the welcome route from a VM the user already left behind
+                return;
+            }
+
             var accountUri = account is null ? null : new Uri(account.BaseUrl);
             AccountLabel = account is null
                 ? AppStrings.AccountChipEmpty
@@ -321,6 +330,7 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
     /// </summary>
     public void Detach()
     {
+        _detached = true;
         _status.StateChanged -= OnStatusChanged;
         PauseCommand.Cancel();
         DeleteCommand.Cancel();
@@ -332,6 +342,13 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
     private void OnStatusChanged(object? sender, EventArgs e) =>
         Application.Current?.Dispatcher.Dispatch(() =>
         {
+            if (_detached)
+            {
+                // the screen unsubscribed while this post was in flight; answering it now would
+                // reload through the attach point and re-subscribe the hub to a dead VM forever
+                return;
+            }
+
             // The "Synced/Error" chip lives in the DB logs: every pair that just stopped running
             // must reload its summary now, not when the last concurrent run also ends - a finished
             // pair next to a still-running one would otherwise advertise the previous run forever.
