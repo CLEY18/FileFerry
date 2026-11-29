@@ -135,9 +135,12 @@ public sealed class SafLocalFileSystem : ILocalFileSystem
                 throw;
             }
 
-            if (existing is not null)
+            if (existing is not null && !DocumentsContract.DeleteDocument(_resolver, DocUri(existing.DocId)))
             {
-                DocumentsContract.DeleteDocument(_resolver, DocUri(existing.DocId));
+                // the old document still holds the name: the rename would bury the new bytes under
+                // a deduplicated one, and the read-back below would certify the old file as the new
+                TryDeleteDoc(tmpUri); // the staged bytes have no honest home left
+                throw Fail(ErrorKind.Conflict, $"Provider refused to remove the old '{path}' to make room.");
             }
 
             var renamed = DocumentsContract.RenameDocument(_resolver, tmpUri, path.Name)
@@ -190,9 +193,12 @@ public sealed class SafLocalFileSystem : ILocalFileSystem
             }
 
             var parentUri = DocUri(EnsureDirectory(to.Parent, ct));
-            if (target is not null)
+            if (target is not null && !DocumentsContract.DeleteDocument(_resolver, DocUri(target.DocId)))
             {
-                DocumentsContract.DeleteDocument(_resolver, DocUri(target.DocId)); // Plain parity: FileMode.Create — the target is overwritten
+                // Plain parity is FileMode.Create - the target is overwritten - but only where the
+                // provider actually releases it: a refusal would hide the copy under a
+                // deduplicated name while the canonical one keeps the old bytes
+                throw Fail(ErrorKind.Conflict, $"Provider refused to remove the old '{to}' before the overwrite.");
             }
 
             var created = DocumentsContract.CreateDocument(_resolver, parentUri, "application/octet-stream", to.Name)
