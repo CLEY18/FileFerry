@@ -45,7 +45,7 @@ public sealed class ChunkedUploadTests : IDisposable
     }
 
     /// <summary>
-    /// File past the threshold — chunks + "end": content round-trips, no transactions left behind.
+    /// File past the threshold — chunks and assembly: content round-trips, no transactions left behind.
     /// </summary>
     [Fact]
     public async Task Large_file_chunks_then_assembles_exactly()

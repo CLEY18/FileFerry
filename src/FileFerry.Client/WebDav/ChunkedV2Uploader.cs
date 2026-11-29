@@ -8,10 +8,11 @@ using FileFerry.Core.Domain.Paths;
 namespace FileFerry.Client.WebDav;
 
 /// <summary>
-/// Nextcloud chunked-UPLOAD v2 client (DavPlugin <c>chunkedhttpupload</c>): the file travels 
-/// chunks to the temporary directory <c>uploads/{user}/{transferId}/</c> — a chunk named
-/// "&lt;offset:D16&gt;" + the <c>OC-Chunk-Offset</c> header — and a one-shot <c>PUT …/end</c>
-/// with <c>Destination</c> and <c>OC-Total-Length</c> aggregates them into the target file.
+/// Chunked upload as Nextcloud speaks it: the file travels in chunks to the temporary directory
+/// <c>uploads/{user}/{transferId}/</c> — a chunk named "&lt;offset:D16&gt;" + the
+/// <c>OC-Chunk-Offset</c> header — and the server keeps their aggregate in the transaction's
+/// ".file" node; <c>MOVE</c> of that node to the destination is what lands the target file, so
+/// the assembly names its target exactly as a rename does: through the escaped Destination.
 /// The deterministic <see cref="TransferIdFor"/> (hash of destination+size) ties a dead
 /// transaction to its (destination, size) pair: the next attempt finds the leftover site by name
 /// and wipes it — an upload never resumes from half-written chunks of a stranger, it starts clean.
@@ -88,7 +89,7 @@ internal sealed class ChunkedV2Uploader
                 $"Stream '{destination}' yielded {offset} bytes instead of the declared {declared}."));
         }
 
-        var finalizeError = await FinalizeAsync(transferId, destination, offset, ct).ConfigureAwait(false);
+        var finalizeError = await FinalizeAsync(transferId, destination, ct).ConfigureAwait(false);
         if (finalizeError is not null)
         {
             await AbortQuietlyAsync(transferId).ConfigureAwait(false);
@@ -187,26 +188,27 @@ internal sealed class ChunkedV2Uploader
     }
 
     /// <summary>
-    /// Finalize: <c>PUT …/end</c> tells the server to aggregate the chunks into the target file.
+    /// Finalize: <c>MOVE</c> of the transaction's ".file" node makes the server land its aggregate
+    /// at the destination. No Overwrite header: a repeated upload of the same file replaces the
+    /// target exactly as a plain PUT would — this is the tail of a write, not a rename that must
+    /// refuse an occupied name. The request carries no body, yet its answer waits for work over
+    /// the whole file, so it travels exempt from the metadata answer window.
     /// </summary>
-    private async Task<SyncError?> FinalizeAsync(string transferId, RemotePath destination, long totalLength, CancellationToken ct)
+    private async Task<SyncError?> FinalizeAsync(string transferId, RemotePath destination, CancellationToken ct)
     {
-        var url = _transport.UploadsUrlFor(transferId + "/end");
+        var url = _transport.UploadsUrlFor(transferId + "/.file");
         // the escaped wire form (see the MOVE header): the assembly lands under the exact name,
         // not under the bytes a header survives a display-form URI with
         var destinationUrl = _transport.UrlFor(destination).AbsoluteUri;
         var sent = await _transport.SendAsync(
             () =>
             {
-                var request = new HttpRequestMessage(HttpMethod.Put, url);
+                var request = new HttpRequestMessage(new HttpMethod("MOVE"), url);
                 request.Headers.TryAddWithoutValidation("Destination", destinationUrl);
-                request.Content = new StringContent(string.Empty);
-                request.Content.Headers.TryAddWithoutValidation(
-                    "OC-Total-Length",
-                    totalLength.ToString(CultureInfo.InvariantCulture));
                 return request;
             },
-            ct: ct).ConfigureAwait(false);
+            ct: ct,
+            assemblyMayOutrunTheWindow: true).ConfigureAwait(false);
         if (sent.IsFailure)
         {
             return sent.Error;
@@ -215,7 +217,7 @@ internal sealed class ChunkedV2Uploader
         using var response = sent.Value;
         return response.IsSuccessStatusCode
             ? null
-            : DavTransport.ToSyncError("PUT end", destination.ToString(), response);
+            : DavTransport.ToSyncError("MOVE assembly", destination.ToString(), response);
     }
 
     /// <summary>

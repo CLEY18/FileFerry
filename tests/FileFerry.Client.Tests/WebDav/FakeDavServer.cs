@@ -69,6 +69,19 @@ public sealed class FakeDavServer : IDisposable
     public bool AnswerFileDeleteWith207 { get; set; }
 
     /// <summary>
+    /// If set — the assembly MOVE stays silent this long before answering: gluing a huge upload
+    /// is server work proportional to the whole file, and an answer window meant for cheap
+    /// metadata must not release a run whose bytes have all travelled.
+    /// </summary>
+    public TimeSpan? AssemblyDelay { get; set; }
+
+    /// <summary>
+    /// If set — every chunk PUT stays silent this long before answering: a single chunk is cheap
+    /// work, so the ordinary answer window must still catch a server that fell silent there.
+    /// </summary>
+    public TimeSpan? ChunkDelay { get; set; }
+
+    /// <summary>
     /// Start the server on a random free port (both roots: files and uploads).
     /// </summary>
     public FakeDavServer()
@@ -233,11 +246,14 @@ public sealed class FakeDavServer : IDisposable
         };
 
     /// <summary>
-    /// Chunked v2 protocol: MKCOL/chunk-PUT/PUT-end/PROPFIND/DELETE on the transaction directory.
+    /// Chunked upload as the server speaks it: MKCOL, chunk PUTs by offset name, and assembly by
+    /// <c>MOVE</c> of the transaction's ".file" node to a Destination — the server-side aggregate
+    /// of the chunks. A request leaf named otherwise (an "end", say) is just a member of the
+    /// transaction: the server assembles numeric chunks and ignores the rest.
     /// </summary>
     private async Task<bool> HandleUploadsAsync(HttpListenerRequest request, HttpListenerResponse response, RemotePath path)
     {
-        // path inside the transaction: "{tid}" (collection) or "{tid}/{name}" (chunk/"end")
+        // path inside the transaction: "{tid}" (collection) or "{tid}/{name}" (chunk or member)
         var tid = path.IsRoot ? string.Empty : path.Segments[0];
         var leaf = path.Depth >= 2 ? path.Segments[1] : null;
         switch (request.HttpMethod)
@@ -248,12 +264,12 @@ public sealed class FakeDavServer : IDisposable
                     .ConfigureAwait(false); // 405 = "already exists", like Nextcloud
                 return true;
 
-            case "PUT" when leaf is not null && leaf != "end":
+            case "PUT" when leaf is not null:
                 await PutChunkAsync(request, response, tid, leaf).ConfigureAwait(false);
                 return true;
 
-            case "PUT" when leaf == "end":
-                await FinalizeTransferAsync(request, response, tid).ConfigureAwait(false);
+            case "MOVE" when leaf == ".file":
+                await AssembleTransferAsync(request, response, tid).ConfigureAwait(false);
                 return true;
 
             case "PROPFIND" when leaf is null:
@@ -282,6 +298,11 @@ public sealed class FakeDavServer : IDisposable
         using var body = new MemoryStream();
         await request.InputStream.CopyToAsync(body).ConfigureAwait(false);
 
+        if (ChunkDelay is { } silence)
+        {
+            await Task.Delay(silence).ConfigureAwait(false); // the server stalls on what is cheap work
+        }
+
         if (FailChunkPutAt == seen)
         {
             FailChunkPutAt = null; // one-off injected failure
@@ -289,10 +310,16 @@ public sealed class FakeDavServer : IDisposable
             return;
         }
 
-        if (!_transfers.TryGetValue(tid, out var chunks)
-            || !long.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var offset))
+        if (!_transfers.TryGetValue(tid, out var chunks))
         {
             await RespondAsync(response, HttpStatusCode.Conflict).ConfigureAwait(false);
+            return;
+        }
+
+        if (!long.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var offset))
+        {
+            // a member the server never reads: stored beside the chunks, assembly ignores its name
+            await RespondAsync(response, HttpStatusCode.Created).ConfigureAwait(false);
             return;
         }
 
@@ -301,28 +328,36 @@ public sealed class FakeDavServer : IDisposable
     }
 
     /// <summary>
-    /// "PUT …/end": glue chunks by offset, verify OC-Total-Length, write into files.
+    /// Assembly by <c>MOVE ".file"</c>: glue the numeric chunks in offset order, land the result
+    /// at the Destination inside the files root, and forget the transaction. The answer waits for
+    /// the gluing — the work belongs to the request. A hole among the offsets is what the real
+    /// server refuses to aggregate; the refusal answer says so.
     /// </summary>
-    private async Task FinalizeTransferAsync(HttpListenerRequest request, HttpListenerResponse response, string tid)
+    private async Task AssembleTransferAsync(HttpListenerRequest request, HttpListenerResponse response, string tid)
     {
-        if (!_transfers.TryGetValue(tid, out var chunks)
-            || !long.TryParse(request.Headers["OC-Total-Length"], out var expected))
+        if (AssemblyDelay is { } silence)
         {
-            await RespondAsync(response, HttpStatusCode.NotFound).ConfigureAwait(false);
+            await Task.Delay(silence).ConfigureAwait(false); // server-side work over the whole file
+        }
+
+        if (!_transfers.TryGetValue(tid, out var chunks) || chunks.IsEmpty)
+        {
+            await RespondAsync(response, HttpStatusCode.NotFound).ConfigureAwait(false); // no ".file" to move
             return;
         }
 
-        var ordered = chunks.OrderBy(static kv => kv.Key).ToList();
         var assembled = new MemoryStream();
-        foreach (var (_, data) in ordered)
+        var expectedOffset = 0L;
+        foreach (var (offset, data) in chunks.OrderBy(static kv => kv.Key))
         {
-            assembled.Write(data, 0, data.Length);
-        }
+            if (offset != expectedOffset)
+            {
+                await RespondAsync(response, HttpStatusCode.ServiceUnavailable).ConfigureAwait(false);
+                return; // a hole the aggregate cannot bridge
+            }
 
-        if (assembled.Length != expected)
-        {
-            await RespondAsync(response, HttpStatusCode.BadRequest).ConfigureAwait(false); // 400: aggregate mismatch
-            return;
+            assembled.Write(data, 0, data.Length);
+            expectedOffset += data.Length;
         }
 
         var destination = request.Headers["Destination"] ?? string.Empty;

@@ -32,9 +32,13 @@ internal sealed class DavTransport
     /// The window for a server's answer to a request that carries no file: one that accepts the
     /// connection and then falls silent is released as a network failure instead of holding the
     /// run. Uploads are exempt on purpose — an honest upload on a weak link has no meaningful
-    /// deadline, and only the run's cancellation knows when its work is no longer wanted.
+    /// deadline, and only the run's cancellation knows when its work is no longer wanted. The same
+    /// patience belongs to the request that tells the server to glue the arrived bytes together:
+    /// the request carries nothing itself, yet the answer waits for work proportional to a whole
+    /// file, and releasing it early would trade every chunk that already travelled for a retry
+    /// that starts the upload again from the first byte.
     /// </summary>
-    private static readonly TimeSpan AnswerWaitBound = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan DefaultAnswerWaitBound = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// What still counts as "carries no file": the PROPFIND document is a few hundred bytes;
@@ -64,17 +68,25 @@ internal sealed class DavTransport
     private readonly HttpClient _httpClient;
     private readonly string _userName;
     private readonly Func<CancellationToken, Task<string?>> _tokenProvider;
+    private readonly TimeSpan _answerWaitBound;
 
     /// <summary>
     /// Transport for requests to <paramref name="baseAddress"/> on behalf of <paramref name="userName"/>;
     /// the token is asked for every request (_2 — no secret caching anywhere).
+    /// <paramref name="answerWaitBound"/> shortens the patience of a test run; production never passes it.
     /// </summary>
-    public DavTransport(HttpClient httpClient, Uri baseAddress, string userName, Func<CancellationToken, Task<string?>> tokenProvider)
+    public DavTransport(
+        HttpClient httpClient,
+        Uri baseAddress,
+        string userName,
+        Func<CancellationToken, Task<string?>> tokenProvider,
+        TimeSpan? answerWaitBound = null)
     {
         _httpClient = httpClient;
         BaseAddress = baseAddress;
         _userName = userName;
         _tokenProvider = tokenProvider;
+        _answerWaitBound = answerWaitBound ?? DefaultAnswerWaitBound;
         UploadsBaseAddress = new Uri(baseAddress, $"../../uploads/{Uri.EscapeDataString(userName)}/");
     }
 
@@ -93,6 +105,8 @@ internal sealed class DavTransport
     /// Executes an authenticated request; on <c>401</c> it refreshes the token and retries exactly once.
     /// <paramref name="beforeRetry"/> runs before the retry (e.g. rewind the body); returning
     /// <see langword="false"/> cancels the retry (a non-seekable body cannot be rewritten).
+    /// <paramref name="assemblyMayOutrunTheWindow"/> marks the request whose answer waits on
+    /// server-side work over bytes that already travelled — it keeps the upload's patience.
     /// Cancellation of <paramref name="ct"/> propagates upward; the remaining failures become
     /// <see cref="Result{TValue, TError}"/>.
     /// </summary>
@@ -100,18 +114,19 @@ internal sealed class DavTransport
         Func<HttpRequestMessage> requestFactory,
         HttpCompletionOption completion = HttpCompletionOption.ResponseContentRead,
         CancellationToken ct = default,
-        Func<bool>? beforeRetry = null)
+        Func<bool>? beforeRetry = null,
+        bool assemblyMayOutrunTheWindow = false)
     {
         // the verb for the failure sentence is taken once, from a factory call made for exactly
         // that purpose - the catch must not rebuild a request just to ask it its own name
         var verb = requestFactory().Method;
         try
         {
-            var response = await SendOnceAsync(requestFactory, completion, ct).ConfigureAwait(false);
+            var response = await SendOnceAsync(requestFactory, completion, ct, assemblyMayOutrunTheWindow).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.Unauthorized && (beforeRetry is null || beforeRetry()))
             {
                 response.Dispose();
-                response = await SendOnceAsync(requestFactory, completion, ct).ConfigureAwait(false);
+                response = await SendOnceAsync(requestFactory, completion, ct, assemblyMayOutrunTheWindow).ConfigureAwait(false);
             }
 
             return Result<HttpResponseMessage, SyncError>.Success(response);
@@ -212,7 +227,8 @@ internal sealed class DavTransport
     private async Task<HttpResponseMessage> SendOnceAsync(
         Func<HttpRequestMessage> requestFactory,
         HttpCompletionOption completion,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool assemblyMayOutrunTheWindow)
     {
         using var request = requestFactory();
         var token = await _tokenProvider(ct).ConfigureAwait(false);
@@ -221,8 +237,9 @@ internal sealed class DavTransport
             "Basic " + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{_userName}:{token}")));
 
         var sent = _httpClient.SendAsync(request, completion, ct);
-        var carriesNoFile = request.Content is null
-            || request.Content.Headers.ContentLength is { } bodyBytes && bodyBytes <= AnswerWaitExemptBodyBytes;
+        var carriesNoFile = !assemblyMayOutrunTheWindow
+            && (request.Content is null
+                || request.Content.Headers.ContentLength is { } bodyBytes && bodyBytes <= AnswerWaitExemptBodyBytes);
         if (!carriesNoFile)
         {
             return await sent.ConfigureAwait(false);
@@ -230,7 +247,7 @@ internal sealed class DavTransport
 
         try
         {
-            return await sent.WaitAsync(AnswerWaitBound, ct).ConfigureAwait(false);
+            return await sent.WaitAsync(_answerWaitBound, ct).ConfigureAwait(false);
         }
         catch (Exception stall) when (
             stall is TimeoutException
@@ -245,7 +262,7 @@ internal sealed class DavTransport
                 TaskScheduler.Default);
             throw new AnswerStallException(
                 $"{request.Method} '{request.RequestUri?.AbsolutePath}' was accepted and then answered with "
-                + $"{(int)AnswerWaitBound.TotalSeconds} s of silence.");
+                + $"{(int)Math.Ceiling(_answerWaitBound.TotalSeconds)} s of silence.");
         }
     }
 

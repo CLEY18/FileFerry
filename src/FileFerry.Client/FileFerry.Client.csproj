@@ -4,6 +4,12 @@
     <ProjectReference Include="..\FileFerry.Core\FileFerry.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- the transport's answer-window bound is a test seam: the 30 s of patience a run gets
+         cannot be waited out inside a test suite, so the tests build their own transport -->
+    <InternalsVisibleTo Include="FileFerry.Client.Tests" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

@@ -69,11 +69,14 @@ public sealed class RemoteStoreFactory
     /// The account's full write side for SyncRun: WebDAV + retry decorator (retry policy
     /// <see cref="RetryPolicyOptions"/> from Client); the token stays "live" from <see cref="ISecretStore"/>.
     /// The HTTP stack is the server's shared client, so runs reuse its pooled connections.
+    /// Files over the chunked threshold travel in pieces (chunked upload with MOVE assembly):
+    /// one giant PUT over a weak link cannot finish where many honest chunks can.
     /// </summary>
     public IWritableRemoteStore CreateStore(Account account)
     {
         var http = ClientFor(DavFilesRoot(account));
-        var store = new WebDavRemoteStore(http, account.UserName, ct => _secrets.GetAsync(account.TokenRef, ct));
+        var store = new WebDavRemoteStore(
+            http, account.UserName, ct => _secrets.GetAsync(account.TokenRef, ct), ChunkUploadOptions.Defaults);
         return new RetryingRemoteStore(store, new RetryPolicyOptions(), new TaskDelay());
     }
 
