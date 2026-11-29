@@ -230,18 +230,23 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
             return;
         }
 
+        // confirmed once, done always (the delete-pair rule): leaving the screen now silences
+        // dialogs, it cannot leave an account whose secret is already gone - a cut between the
+        // removal and the delete strands exactly that state, and the welcome gate stays shut
+        // while it does
+
         // cancel all pairs' background jobs while the SQLite cascade has not taken them yet
-        foreach (var pair in await _pairs.ListAsync(ct))
+        foreach (var pair in await _pairs.ListAsync(CancellationToken.None))
         {
-            await _scheduler.CancelAsync(pair.Id, ct);
+            await _scheduler.CancelAsync(pair.Id, CancellationToken.None);
         }
 
-        await _secrets.RemoveAsync(account.TokenRef, ct);
-        await _accounts.DeleteAsync(account.Id, ct);
+        await _secrets.RemoveAsync(account.TokenRef, CancellationToken.None);
+        await _accounts.DeleteAsync(account.Id, CancellationToken.None);
         // The stack resets to the pair list - recreating the Shell wholesale would tear down
         // native views the render thread may still be drawing (a fatal hwui abort). The list
         // finds no account and lands the user on the welcome screen itself.
-        await _navigation.GoAsync(AppShell.PairListRoute, ct);
+        await _navigation.GoAsync(AppShell.PairListRoute, ct); // the ride home still belongs to the screen
     }
 
     /// <summary>
