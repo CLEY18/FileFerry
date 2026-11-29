@@ -14,7 +14,22 @@ public sealed class AndroidKeystoreSecretStore : ISecretStore
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ct.ThrowIfCancellationRequested();
-        return await SecureStorage.Default.GetAsync(key);
+        try
+        {
+            return await SecureStorage.Default.GetAsync(key);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // the platform storage speaks in exceptions where the port promises an answer: a key
+            // it cannot serve - absent, corrupt, undecodable on this version - reads as "no
+            // secret here", the sentence every caller already maps to an expired sign-in. A
+            // throw here would ride every read path toward the command wrapper's last line.
+            return null;
+        }
     }
 
     /// <inheritdoc />

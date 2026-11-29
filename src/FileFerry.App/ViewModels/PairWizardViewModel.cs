@@ -385,6 +385,13 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
         {
             // Closed while the picker was open — no error.
         }
+        catch (Exception ex)
+        {
+            // a launcher that faulted the pick (a broken grant, a ROM edge) reads on the screen's
+            // own error line - the answer the process used to miss by dying
+            await Application.Current!.Dispatcher.DispatchAsync(
+                () => ErrorText = string.Format(AppStrings.WizardLoadFailed, ex.Message));
+        }
         finally
         {
             await Application.Current!.Dispatcher.DispatchAsync(() => IsBusy = false);

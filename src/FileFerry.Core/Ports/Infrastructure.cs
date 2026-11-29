@@ -38,7 +38,8 @@ public interface IHashProvider
 public interface ISecretStore
 {
     /// <summary>
-    /// Read a value by logical key; <see langword="null"/> — key absent.
+    /// Read a value by logical key; <see langword="null"/> — no secret here (absent, or present
+    /// and unreadable: the adapters fold a corrupt store into the same honest absence).
     /// </summary>
     /// <param name="key">Logical key (contains no secrets).</param>
     /// <param name="ct">Cancels the store read.</param>

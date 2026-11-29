@@ -5,13 +5,23 @@ namespace FileFerry.App.Mvvm;
 /// <summary>
 /// Async command for VMs: one concurrent task (repeat taps are ignored),
 /// its own CTS per invocation plus <see cref="Cancel"/> for "close the screen".
-/// An unexpected exception from the delegate is not swallowed (exceptions are bugs only).
+/// An unexpected exception from the delegate never rides the void: this method is the process's
+/// last line, and the edges this app rides (a launcher faulting a pick, a secret that will not
+/// decode) proved twice that escaping means a dead process. The screen's own steps surface their
+/// failures inline; whatever still escapes is recorded by <see cref="Report"/> and the app lives.
 /// </summary>
 public sealed class AsyncRelayCommand : ICommand
 {
     private readonly Func<object?, CancellationToken, Task> _execute;
     private readonly Func<object?, bool>? _canExecute;
     private CancellationTokenSource? _cts;
+
+    /// <summary>
+    /// Sink for what escapes a command. Writes to the error stream, which the platform logger
+    /// shows; the app host may point it at a richer log without the wrapper knowing.
+    /// </summary>
+    internal static Action<Exception> Report { get; set; } =
+        static ex => Console.Error.WriteLine($"A screen command failed: {ex}");
 
     /// <summary>
     /// Creates the command without a parameter (the screen's primary action).
@@ -61,6 +71,16 @@ public sealed class AsyncRelayCommand : ICommand
         try
         {
             await _execute(parameter, cts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cts.Token.IsCancellationRequested)
+        {
+            // the screen closed this run - silence is exactly what the closing asked for
+        }
+        catch (Exception exception)
+        {
+            // rethrowing here would escalate through the async void and end the process; the
+            // failure is recorded and the screen stays alive for the next honest tap
+            Report(exception);
         }
         finally
         {
