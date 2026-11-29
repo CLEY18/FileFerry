@@ -5,10 +5,12 @@ namespace FileFerry.Core.Sync;
 
 /// <summary>
 /// The one counting rule for every surface that shows conflicts (pair card badge, pair
-/// details, conflicts screen): a Warning event with a path is a conflict row, and a later
-/// keep-side resolution of the same path acknowledges it — the row turns into its "kept …"
-/// status and stops counting. Screens that count their own way diverge the moment a
-/// resolution lands; they all call here instead.
+/// details, conflicts screen): only a detected-conflict warning with a path is a conflict row,
+/// and a later keep-side resolution of the same path acknowledges it — the row turns into its
+/// "kept …" status and stops counting. Screens that count their own way diverge the moment a
+/// resolution lands; they all call here instead. Other warnings may carry a path (a name folded
+/// from two spellings, say) yet own no resolution door — a row for them would offer actions the
+/// resolver can only refuse, so the rule reads the kind, not just the shape.
 /// </summary>
 public static class ConflictEvents
 {
@@ -16,7 +18,8 @@ public static class ConflictEvents
     /// Whether this run-log event reads as an open conflict row.
     /// </summary>
     public static bool IsConflictRow(SyncEvent e) =>
-        e.Outcome == SyncEventOutcome.Warning && e.Path is { IsEmpty: false };
+        e.Kind == EventKind.ConflictDetected
+        && e.Outcome == SyncEventOutcome.Warning && e.Path is { IsEmpty: false };
 
     /// <summary>
     /// Last resolution moment per path — a conflict older than its path's resolution is acknowledged.

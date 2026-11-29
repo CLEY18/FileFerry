@@ -105,6 +105,19 @@ public sealed class ConflictEventsTests
         Assert.Equal(1, ConflictEvents.CountUnresolved(Runs(cancelled, resumed, conflict)));
     }
 
+    [Fact]
+    public void NameFormNote_IsNotAConflictRow_ItOwnsNoResolutionDoor()
+    {
+        // a warning carrying a path is not enough: the row would offer keep-side actions, and the
+        // resolver can only refuse them - no conflict copies exist for a folded name form. The
+        // screen may only offer what can execute, so the rule counts the detected kind alone
+        var note = new SyncEvent(T0, EventKind.NameFormCollision, SyncEventOutcome.Warning,
+            RelativePath.Parse("resume.txt"));
+
+        Assert.False(ConflictEvents.IsConflictRow(note));
+        Assert.Equal(0, ConflictEvents.CountUnresolved(Runs(note, note, note)));
+    }
+
     private static IReadOnlyList<SyncRunLog> Runs(params SyncEvent[] events) =>
         [new SyncRunLog(Guid.NewGuid(), Guid.NewGuid(), T0, T0.AddMinutes(9), SyncRunOutcome.Partial, events)];
 

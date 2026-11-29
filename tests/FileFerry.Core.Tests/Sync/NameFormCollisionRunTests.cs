@@ -72,6 +72,11 @@ public sealed class NameFormCollisionRunTests
         Assert.Equal(3, logs.Count);
         Assert.All(logs, static log =>
             Assert.Contains(log.Events, static e => e.Kind == EventKind.NameFormCollision));
+
+        // the note is a journal warning, not a conflict: nothing can resolve it inside the app
+        // (the user cleans the duplicate on the server), so counting it would grow the badge forever
+        // and offer keep-side actions the resolver can only refuse
+        Assert.Equal(0, ConflictEvents.CountUnresolved(logs));
     }
 
     [Fact]
