@@ -39,11 +39,21 @@ public sealed class SqliteStore : IAsyncDisposable
     {
         await EnsureMigratedAsync(ct).ConfigureAwait(false);
         var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(ct).ConfigureAwait(false);
-        await using (var pragma = connection.CreateCommand())
+        try
         {
-            pragma.CommandText = "PRAGMA foreign_keys=ON;";
-            await pragma.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            await connection.OpenAsync(ct).ConfigureAwait(false);
+            await using (var pragma = connection.CreateCommand())
+            {
+                pragma.CommandText = "PRAGMA foreign_keys=ON;";
+                await pragma.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            // a failed handshake retires the connection it made: a leaked one would keep the
+            // file and its WAL companions hostage for the life of the pool
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw;
         }
 
         return connection;

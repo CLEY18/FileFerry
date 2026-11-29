@@ -159,6 +159,42 @@ public sealed class SqliteSyncStateRepositoryTests : IAsyncLifetime, IDisposable
         Assert.Null(gone.Operation.After); // no evidence — the round-trip is correct too
     }
 
+    /// <summary>
+    /// Records durability: the journal's applied stamp, the baseline projection and the run-log
+    /// are the evidence the resume contract reads back, so they reach the disk even when the
+    /// caller's patience ended first — the stop button stops the transfer, it must never
+    /// silently revoke what already happened to disk.
+    /// </summary>
+    [Fact]
+    public async Task DurableRecords_ReachDisk_WhenTheRequesterAlreadyGaveUp()
+    {
+        var pair = Guid.NewGuid();
+        await SeedPairAsync(pair);
+        var operation = new SyncOperation(OperationKind.UploadToRemote, RelativePath.Parse("x.txt"));
+        using var stopped = new CancellationTokenSource();
+        stopped.Cancel(); // the stop button fell before these records even reached the queue
+
+        await _repo.AppendJournalAsync(
+            pair, new JournalEntry(1, operation, JournalState.Planned, DateTimeOffset.UtcNow), stopped.Token);
+        await _repo.AppendJournalAsync(
+            pair, new JournalEntry(1, operation, JournalState.Applied, DateTimeOffset.UtcNow), stopped.Token);
+        var journal = await _repo.LoadJournalAsync(pair, CancellationToken.None);
+        Assert.Equal([JournalState.Applied], journal.Select(static e => e.State));
+
+        var snapshot = new FileSnapshot(RelativePath.Parse("x.txt"), EntryKind.File, 3,
+            new DateTimeOffset(2026, 5, 1, 12, 0, 0, TimeSpan.Zero), "\"etag1\"", "deadbeef");
+        await _repo.ReplaceBaselineAsync(pair, [snapshot], stopped.Token);
+        Assert.Equal([snapshot], await _repo.LoadBaselineAsync(pair, CancellationToken.None));
+
+        var run = Guid.NewGuid();
+        var started = new DateTimeOffset(2026, 5, 1, 10, 0, 0, TimeSpan.Zero);
+        var log = new SyncRunLog(run, pair, started, null, SyncRunOutcome.Running,
+            [new SyncEvent(started, EventKind.RunStarted)]);
+        await _repo.SaveRunLogAsync(log, stopped.Token);
+        var stored = Assert.Single(await _repo.RecentRunsAsync(pair, 10, CancellationToken.None));
+        Assert.Equal(run, stored.RunId);
+    }
+
     [Fact]
     public async Task RunLog_RoundTrips_WithEvents_AndUpserts()
     {

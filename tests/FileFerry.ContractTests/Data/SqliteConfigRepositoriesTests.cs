@@ -71,6 +71,20 @@ public sealed class SqliteConfigRepositoriesTests : IAsyncLifetime
     /// </summary>
     private Task SaveAsync(FolderPair pair) => _pairs.SaveAsync(pair, CancellationToken.None);
 
+    /// <summary>
+    /// Ordinary writes keep the caller's cancellation: a config save is a UI act, not a record
+    /// of something that already happened, so a caller who gave up takes the write with them.
+    /// </summary>
+    [Fact]
+    public async Task ConfigWrite_HonoursTheCallersCancellation()
+    {
+        using var stopped = new CancellationTokenSource();
+        stopped.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => _accounts.SaveAsync(NewAccount(Guid.NewGuid()), stopped.Token));
+    }
+
     [Fact]
     public async Task Save_then_find_account_round_trips_all_fields()
     {

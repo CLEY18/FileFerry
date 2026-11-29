@@ -22,9 +22,9 @@ public sealed class SqliteStashRepository : IStashRepository
 
     /// <inheritdoc />
     public Task AddAsync(StashEntry entry, CancellationToken ct) =>
-        _store.Writes.RunAsync(async () =>
+        _store.Writes.RunDurableAsync(async patience =>
         {
-            await using var connection = await _store.OpenAsync(ct).ConfigureAwait(false);
+            await using var connection = await _store.OpenAsync(patience).ConfigureAwait(false);
             await using var command = connection.CreateCommand();
             command.CommandText = """
                 INSERT INTO stash_meta(pair_id, stash_path, origin, created_at, tree_key)
@@ -37,7 +37,7 @@ public sealed class SqliteStashRepository : IStashRepository
             command.Parameters.AddWithValue("$stash", entry.StashPath.ToString());
             command.Parameters.AddWithValue("$origin", entry.OriginPath.ToString());
             command.Parameters.AddWithValue("$created", entry.CreatedAt.ToString("o", CultureInfo.InvariantCulture));
-            await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            await command.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
         });
 
     /// <inheritdoc />
@@ -67,14 +67,14 @@ public sealed class SqliteStashRepository : IStashRepository
 
     /// <inheritdoc />
     public Task RemoveAsync(Guid pairId, RelativePath stashPath, CancellationToken ct) =>
-        _store.Writes.RunAsync(async () =>
+        _store.Writes.RunDurableAsync(async patience =>
         {
-            await using var connection = await _store.OpenAsync(ct).ConfigureAwait(false);
+            await using var connection = await _store.OpenAsync(patience).ConfigureAwait(false);
             await using var command = connection.CreateCommand();
             command.CommandText = "DELETE FROM stash_meta WHERE pair_id = $pair AND stash_path = $stash;";
             command.Parameters.AddWithValue("$pair", pairId.ToString("D"));
             command.Parameters.AddWithValue("$stash", stashPath.ToString());
-            await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            await command.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
         });
 
     /// <inheritdoc />

@@ -48,17 +48,17 @@ public sealed class SqliteSyncStateRepository : ISyncStateRepository
 
     /// <inheritdoc cref="ISyncStateRepository.ReplaceBaselineAsync"/>
     public Task ReplaceBaselineAsync(Guid pairId, IReadOnlyList<FileSnapshot> baseline, CancellationToken ct) =>
-        _store.Writes.RunAsync(async () =>
+        _store.Writes.RunDurableAsync(async patience =>
         {
-            await using var connection = await _store.OpenAsync(ct).ConfigureAwait(false);
-            await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+            await using var connection = await _store.OpenAsync(patience).ConfigureAwait(false);
+            await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(patience).ConfigureAwait(false);
 
             await using (var clear = connection.CreateCommand())
             {
                 clear.Transaction = tx;
                 clear.CommandText = "DELETE FROM sync_baseline WHERE pair_id = $pair;";
                 clear.Parameters.AddWithValue("$pair", pairId.ToString());
-                await clear.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                await clear.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
             }
 
             foreach (var snapshot in baseline)
@@ -74,17 +74,17 @@ public sealed class SqliteSyncStateRepository : ISyncStateRepository
                 insert.Parameters.AddWithValue("$mod", WriteTime(snapshot.ModifiedAt));
                 insert.Parameters.AddWithValue("$etag", (object?)snapshot.ETag ?? DBNull.Value);
                 insert.Parameters.AddWithValue("$hash", (object?)snapshot.ContentHash ?? DBNull.Value);
-                await insert.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                await insert.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
             }
 
-            await tx.CommitAsync(ct).ConfigureAwait(false);
+            await tx.CommitAsync(patience).ConfigureAwait(false);
         });
 
     /// <inheritdoc cref="ISyncStateRepository.AppendJournalAsync"/>
     public Task AppendJournalAsync(Guid pairId, JournalEntry entry, CancellationToken ct) =>
-        _store.Writes.RunAsync(async () =>
+        _store.Writes.RunDurableAsync(async patience =>
         {
-            await using var connection = await _store.OpenAsync(ct).ConfigureAwait(false);
+            await using var connection = await _store.OpenAsync(patience).ConfigureAwait(false);
             await using var command = connection.CreateCommand();
             command.CommandText =
                 """
@@ -106,7 +106,7 @@ public sealed class SqliteSyncStateRepository : ISyncStateRepository
             command.Parameters.AddWithValue("$amod", WriteTime(after?.ModifiedAt));
             command.Parameters.AddWithValue("$aetag", (object?)after?.ETag ?? DBNull.Value);
             command.Parameters.AddWithValue("$ahash", (object?)after?.ContentHash ?? DBNull.Value);
-            await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            await command.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
         });
 
     /// <inheritdoc cref="ISyncStateRepository.LoadJournalAsync"/>
@@ -149,21 +149,21 @@ public sealed class SqliteSyncStateRepository : ISyncStateRepository
 
     /// <inheritdoc cref="ISyncStateRepository.ClearJournalAsync"/>
     public Task ClearJournalAsync(Guid pairId, CancellationToken ct) =>
-        _store.Writes.RunAsync(async () =>
+        _store.Writes.RunDurableAsync(async patience =>
         {
-            await using var connection = await _store.OpenAsync(ct).ConfigureAwait(false);
+            await using var connection = await _store.OpenAsync(patience).ConfigureAwait(false);
             await using var command = connection.CreateCommand();
             command.CommandText = "DELETE FROM sync_journal WHERE pair_id = $pair;";
             command.Parameters.AddWithValue("$pair", pairId.ToString());
-            await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            await command.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
         });
 
     /// <inheritdoc cref="ISyncStateRepository.SaveRunLogAsync"/>
     public Task SaveRunLogAsync(SyncRunLog runLog, CancellationToken ct) =>
-        _store.Writes.RunAsync(async () =>
+        _store.Writes.RunDurableAsync(async patience =>
         {
-            await using var connection = await _store.OpenAsync(ct).ConfigureAwait(false);
-            await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+            await using var connection = await _store.OpenAsync(patience).ConfigureAwait(false);
+            await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(patience).ConfigureAwait(false);
 
             await using (var upsert = connection.CreateCommand())
             {
@@ -179,7 +179,7 @@ public sealed class SqliteSyncStateRepository : ISyncStateRepository
                 upsert.Parameters.AddWithValue("$finish", WriteTime(runLog.FinishedAt));
                 upsert.Parameters.AddWithValue("$outcome", (int)runLog.Outcome);
                 upsert.Parameters.AddWithValue("$seq", runLog.Events.Count);
-                await upsert.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                await upsert.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
             }
 
             await using (var clearEvents = connection.CreateCommand())
@@ -187,7 +187,7 @@ public sealed class SqliteSyncStateRepository : ISyncStateRepository
                 clearEvents.Transaction = tx;
                 clearEvents.CommandText = "DELETE FROM sync_events WHERE run_id = $run;";
                 clearEvents.Parameters.AddWithValue("$run", runLog.RunId.ToString());
-                await clearEvents.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                await clearEvents.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
             }
 
             for (var i = 0; i < runLog.Events.Count; i++)
@@ -205,10 +205,10 @@ public sealed class SqliteSyncStateRepository : ISyncStateRepository
                 insert.Parameters.AddWithValue("$kind", (int)e.Kind); // only the intent — the App renders the text
                 insert.Parameters.AddWithValue(
                     "$params", e.Args is { Count: > 0 } args ? JsonSerializer.Serialize(args) : (object)DBNull.Value);
-                await insert.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                await insert.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
             }
 
-            await tx.CommitAsync(ct).ConfigureAwait(false);
+            await tx.CommitAsync(patience).ConfigureAwait(false);
         });
 
     /// <inheritdoc cref="ISyncStateRepository.RecentRunsAsync"/>

@@ -20,11 +20,30 @@ public sealed class WriteQueue : IAsyncDisposable
     public WriteQueue() => _pump = Task.Run(PumpAsync);
 
     /// <summary>
-    /// Enqueue one write unit and await its execution (or that write's failure).
+    /// Enqueue one write unit and await its execution (or that write's failure). The work
+    /// carries its own patience: whatever cancellation its closure holds reaches it in the pump.
     /// </summary>
     public Task RunAsync(Func<Task> work)
     {
         ArgumentNullException.ThrowIfNull(work);
+        return EnqueueAsync(_ => work());
+    }
+
+    /// <summary>
+    /// Enqueue a durable record — a write that documents something that already happened in
+    /// the world (a journal stamp, a projection, a run-log, a buffer-index row). The pump hands
+    /// it the queue's own patience instead of any caller's: a stop button cancels the transfer,
+    /// it must never undo such a record mid-flight, and the returned task completes when the
+    /// record is on disk.
+    /// </summary>
+    public Task RunDurableAsync(Func<CancellationToken, Task> work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        return EnqueueAsync(work);
+    }
+
+    private Task EnqueueAsync(Func<CancellationToken, Task> work)
+    {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         return _queue.Writer.TryWrite(new WorkItem(work, completion))
             ? completion.Task
@@ -50,7 +69,7 @@ public sealed class WriteQueue : IAsyncDisposable
         {
             try
             {
-                await item.Work().ConfigureAwait(false);
+                await item.Work(CancellationToken.None).ConfigureAwait(false);
                 item.Result.SetResult();
             }
             catch (Exception exception)
@@ -63,5 +82,5 @@ public sealed class WriteQueue : IAsyncDisposable
     /// <summary>
     /// Unit: the work plus its own completion.
     /// </summary>
-    private readonly record struct WorkItem(Func<Task> Work, TaskCompletionSource Result);
+    private readonly record struct WorkItem(Func<CancellationToken, Task> Work, TaskCompletionSource Result);
 }

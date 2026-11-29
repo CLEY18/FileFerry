@@ -44,7 +44,8 @@ public sealed record OrphanedStashEntry(
 public interface IStashRepository
 {
     /// <summary>
-    /// Add/overwrite a copy index (PK — pair + copy path).
+    /// Add/overwrite a copy index (PK — pair + copy path). The row documents a copy that
+    /// already lies on disk, so the storage writes it with its own patience.
     /// </summary>
     Task AddAsync(StashEntry entry, CancellationToken ct);
 
@@ -58,7 +59,8 @@ public interface IStashRepository
     /// </summary>
     /// <param name="pairId">Pair owning the copy (index PK part).</param>
     /// <param name="stashPath">Copy path within the local root.</param>
-    /// <param name="ct">Cancels the index write.</param>
+    /// <param name="ct">Cannot revoke this row: the index follows the physical copy onto the
+    /// disk with the storage's own patience.</param>
     Task RemoveAsync(Guid pairId, RelativePath stashPath, CancellationToken ct);
 
     /// <summary>

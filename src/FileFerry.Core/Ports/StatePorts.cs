@@ -18,7 +18,8 @@ public interface ISyncStateRepository
     /// </summary>
     /// <param name="pairId">Baseline table key — every row of this pair is replaced.</param>
     /// <param name="baseline">New full snapshot of the last shared state.</param>
-    /// <param name="ct">Cancels the write inside the enclosing UoW.</param>
+    /// <param name="ct">Cannot revoke this record: a projection is written with the storage's
+    /// own patience — applied work must never lose its projection to a stop button.</param>
     Task ReplaceBaselineAsync(Guid pairId, IReadOnlyList<FileSnapshot> baseline, CancellationToken ct);
 
     /// <summary>
@@ -26,7 +27,8 @@ public interface ISyncStateRepository
     /// </summary>
     /// <param name="pairId">Pair whose journal receives the row.</param>
     /// <param name="entry">Journal record (Seq is assigned monotonically by the repository).</param>
-    /// <param name="ct">Cancels the append inside the enclosing UoW.</param>
+    /// <param name="ct">Cannot revoke this record: a journal stamp documents work already done
+    /// or honestly attempted, so the storage completes it with its own patience.</param>
     Task AppendJournalAsync(Guid pairId, JournalEntry entry, CancellationToken ct);
 
     /// <summary>
@@ -36,7 +38,8 @@ public interface ISyncStateRepository
     Task<IReadOnlyList<JournalEntry>> LoadJournalAsync(Guid pairId, CancellationToken ct);
 
     /// <summary>
-    /// Fold executed/unneeded records after a run completes successfully.
+    /// Fold executed/unneeded records after a run completes successfully. The fold is a record
+    /// of what already happened: the storage finishes it with its own patience.
     /// </summary>
     Task ClearJournalAsync(Guid pairId, CancellationToken ct);
 
