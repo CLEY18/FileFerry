@@ -32,6 +32,7 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
     private string _headerTitle = AppStrings.PairListTitle;
     private string _localLine = string.Empty;
     private string _lastRunLine = AppStrings.DetailsNeverRun;
+    private string _lastRunDetail = string.Empty;
     private string _nextRunLine = string.Empty;
     private string _conflictsLine = "0";
     private string _stashLine = "0";
@@ -372,7 +373,11 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
     /// <summary>
     /// Second run-status line: duration and event count (details use absolute time).
     /// </summary>
-    public string LastRunDetail { get; private set; } = string.Empty;
+    public string LastRunDetail
+    {
+        get => _lastRunDetail;
+        private set => Set(ref _lastRunDetail, value);
+    }
 
     /// <summary>
     /// Loads the pair by id (code-behind passes the query parameter) and its state.
