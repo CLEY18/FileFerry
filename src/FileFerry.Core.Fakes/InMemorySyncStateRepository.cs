@@ -19,7 +19,10 @@ public sealed class InMemorySyncStateRepository : ISyncStateRepository
     {
         lock (_gate)
         {
-            IReadOnlyList<FileSnapshot> list = _baselines.TryGetValue(pairId, out var saved) ? saved.ToArray() : [];
+            // ORDER BY path, same as the storage: the projection reads sorted, never in insert order
+            IReadOnlyList<FileSnapshot> list = _baselines.TryGetValue(pairId, out var saved)
+                ? saved.OrderBy(static s => s.Path.ToString(), StringComparer.Ordinal).ToArray()
+                : [];
             return Task.FromResult(list);
         }
     }
@@ -79,7 +82,12 @@ public sealed class InMemorySyncStateRepository : ISyncStateRepository
     {
         lock (_gate)
         {
-            _runs[runLog.RunId] = runLog;
+            // the upsert keeps the row's identity: the start stamp of a run already begun is not
+            // rewritten by the report that closes it (same ON CONFLICT as the storage)
+            var kept = _runs.TryGetValue(runLog.RunId, out var existing)
+                ? runLog with { StartedAt = existing.StartedAt }
+                : runLog;
+            _runs[runLog.RunId] = kept;
         }
 
         return Task.CompletedTask;

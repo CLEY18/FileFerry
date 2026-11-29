@@ -28,6 +28,9 @@ public sealed class StashOrphanPurgeTests
     public StashOrphanPurgeTests()
     {
         _treeA = new InMemoryFileSystem(_clock);
+        // the tree the dead pair's copies live in: the storage derives it from the grant,
+        // so the fake is told the same way - never through an entry
+        _index.GrantOf = pairId => pairId == _deadPair ? "tree-a" : string.Empty;
     }
 
     [Fact]
@@ -95,7 +98,7 @@ public sealed class StashOrphanPurgeTests
     {
         await _index.AddAsync(
             new StashEntry(_deadPair, RelativePath.Parse("notes.txt"), RelativePath.Parse("notes.txt"),
-                _clock.UtcNow.AddHours(-999), "tree-a"),
+                _clock.UtcNow.AddHours(-999)),
             CancellationToken.None);
         _index.RetirePair(_deadPair);
         await _treeA.WriteAsync(RelativePath.Parse("notes.txt"), new MemoryStream(Encoding.UTF8.GetBytes("MINE")), CancellationToken.None);
@@ -114,7 +117,7 @@ public sealed class StashOrphanPurgeTests
         var copy = Trash.Combine(name);
         await _treeA.WriteAsync(copy, new MemoryStream(Encoding.UTF8.GetBytes("COPY")), CancellationToken.None);
         await _index.AddAsync(
-            new StashEntry(_deadPair, copy, RelativePath.Parse(name), _clock.UtcNow.AddMinutes(-minutesOld), "tree-a"),
+            new StashEntry(_deadPair, copy, RelativePath.Parse(name), _clock.UtcNow.AddMinutes(-minutesOld)),
             CancellationToken.None);
         _index.RetirePair(_deadPair);
     }
