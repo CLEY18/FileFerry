@@ -49,11 +49,13 @@ public sealed class AndroidWorkScheduler : ISyncScheduler
             return;
         }
 
-        var request = new OneTimeWorkRequest.Builder(typeof(SyncWorker))
-            .SetInputData(Input(pairId, pair.DisplayName, runNow: true))
-            .SetConstraints(Constraints(pair))
-            .Build();
-        Manager.EnqueueUniqueWork(OneTimeName(pairId), ExistingWorkPolicy.Replace!, request);
+        var request = new OneTimeWorkRequest.Builder(typeof(SyncWorker));
+        request.SetInputData(Input(pairId, pair.DisplayName, runNow: true));
+        request.SetConstraints(Constraints(pair));
+        // the owner's order may find the pair mid-transfer; the worker answers that with a
+        // retry, and this is its patience: a short linear wait, not the 30 s exponential default
+        request.SetBackoffCriteria(BackoffPolicy.Linear!, Java.Time.Duration.OfSeconds(15)!);
+        Manager.EnqueueUniqueWork(OneTimeName(pairId), ExistingWorkPolicy.Replace!, request.Build());
     }
 
     /// <inheritdoc />

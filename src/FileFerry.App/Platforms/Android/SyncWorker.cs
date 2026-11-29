@@ -110,8 +110,13 @@ public sealed class SyncWorker : Worker
         if (registration is null)
         {
             // a refused trigger did no transfer, so it must not dress one up: the documented rule
-            // gives the service to an active transfer only - no enter means no dismissal either
-            return ListenableWorker.Result.InvokeSuccess()!;
+            // gives the service to an active transfer only - no enter means no dismissal either.
+            // The pair being busy is a moment, not an answer, when the caller is the owner's own
+            // "now": the order rides a retry and lands when the live run lets go; a scheduled
+            // trigger that lost the race keeps its quiet success - the schedule will knock again.
+            return InputData?.GetBoolean(RunNowKey, false) ?? false
+                ? ListenableWorker.Result.InvokeRetry()!
+                : ListenableWorker.Result.InvokeSuccess()!;
         }
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, registration.Token);
