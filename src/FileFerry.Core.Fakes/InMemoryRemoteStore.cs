@@ -152,7 +152,17 @@ public sealed class InMemoryRemoteStore : IWritableRemoteStore
                     SyncError.Of(ErrorKind.Conflict, $"The target '{to}' already exists (NC would answer 412).")));
             }
 
-            EnsureParents(to);
+            // a real server's collection tree is not a side effect of a rename: the destination
+            // parent must already exist (the plan creates folders top-down, so an honest caller
+            // always arrives at an existing parent — and this door is exactly where a phase-order
+            // bug shows instead of being grown into silence)
+            var toParent = to.Parent;
+            if (!toParent.IsRoot && !_folders.Contains(toParent.ToString()))
+            {
+                return Task.FromResult(Result<Ok, SyncError>.Failure(
+                    SyncError.Of(ErrorKind.Conflict, $"'{to}' cannot move: parent collection '{toParent}' does not exist.")));
+            }
+
             var prefix = fromKey + "/";
             if (isFile)
             {

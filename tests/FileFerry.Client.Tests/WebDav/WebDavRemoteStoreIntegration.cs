@@ -132,6 +132,14 @@ public sealed class WebDavRemoteStoreIntegration : IAsyncLifetime
     public Task Move_RelocatesSubtree_AndRejectsOccupiedTarget() => RemoteStoreContractSuite.MoveRelocatesSubtree(Create);
 
     /// <summary>
+    /// MOVE into a missing collection: the real server refuses it and invents nothing — the
+    /// honesty bar the fakes are measured against.
+    /// </summary>
+    [IntegrationFact]
+    public Task Move_MissingDestinationParent_RefusedNothingCreated() =>
+        RemoteStoreContractSuite.MoveIntoMissingCollectionRefused(Create);
+
+    /// <summary>
     /// The MOVE header carries the escaped URI: a spaced, non-Latin name lands exactly on the server.
     /// </summary>
     [IntegrationFact]

@@ -75,6 +75,15 @@ public abstract class RemoteStoreContract
         RemoteStoreContractSuite.MoveRelocatesSubtree(Create);
 
     /// <summary>
+    /// MOVE into a missing collection: a real server refuses (its MKCOL is one level, and so is
+    /// its move), nothing may materialize on the way — a fake that grows the missing parents for
+    /// kindness hides exactly the planner phase-order bug this rule exists to catch.
+    /// </summary>
+    [Fact]
+    public Task Move_MissingDestinationParent_RefusedNothingCreated() =>
+        RemoteStoreContractSuite.MoveIntoMissingCollectionRefused(Create);
+
+    /// <summary>
     /// The MOVE header carries the escaped URI: spaces and non-Latin names move exactly, not mangled.
     /// </summary>
     [Fact]
@@ -206,6 +215,28 @@ public static class RemoteStoreContractSuite
         var conflict = await store.MoveAsync(RemotePath.Parse("x"), RemotePath.Parse("y"), CancellationToken.None);
         Assert.True(conflict.IsFailure);
         Assert.Equal(ErrorKind.Conflict, conflict.Error.Kind);
+    }
+
+    /// <summary>
+    /// A move whose destination parent collection does not exist is refused (the real server's
+    /// collection tree is not a side effect of a rename), and the refusal creates nothing: no
+    /// parent, no target, the source intact. The in-memory store growing the missing parents
+    /// behind its back would cover a planner that ignores the top-down phase order.
+    /// </summary>
+    public static async Task MoveIntoMissingCollectionRefused(Func<IWritableRemoteStore> create)
+    {
+        var store = create();
+        await store.WriteAsync(RemotePath.Parse("keep.txt"), new MemoryStream([1]), CancellationToken.None);
+
+        var moved = await store.MoveAsync(
+            RemotePath.Parse("keep.txt"), RemotePath.Parse("nowhere/deep/keep.txt"), CancellationToken.None);
+
+        Assert.True(moved.IsFailure);
+        Assert.True((await store.ReadAsync(RemotePath.Parse("keep.txt"), CancellationToken.None)).IsSuccess);
+        Assert.True((await store.ReadAsync(RemotePath.Parse("nowhere/deep/keep.txt"), CancellationToken.None)).IsFailure);
+        var names = (await store.ListAsync(RemotePath.Root, CancellationToken.None)).Value
+            .Select(static e => e.Path.Name).ToArray();
+        Assert.DoesNotContain("nowhere", names); // the refusal leaves no invented collection behind
     }
 
     /// <summary>
