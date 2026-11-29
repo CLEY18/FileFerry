@@ -328,6 +328,80 @@ public sealed class LoginFlowV2ClientTests
     private static readonly CancellationToken CT = CancellationToken.None;
 
     /// <summary>
+    /// The port speaks results, not exceptions: a page served instead of JSON (proxy outage,
+    /// captive portal) is refused by the reader in a way the JSON family never sees, and a body
+    /// cut mid-stream is louder still. Both must read as "not Nextcloud" - the flow runs behind
+    /// a browser whose command must never take an exception through the port.
+    /// </summary>
+    [Fact]
+    public async Task Start_PageInsteadOfJson_FailsAsResultNotException()
+    {
+        var flow = new LoginFlowV2Client(new HttpClient(new ScriptedHandler(
+            Text(HttpStatusCode.OK, "<html><body>gateway down</body></html>", "text/html"))));
+
+        var result = await flow.StartAsync(ServerBase, CT);
+
+        Assert.True(result.IsFailure);
+    }
+
+    /// <summary>
+    /// The same door from the transport side: the answer ends before its bytes do.
+    /// </summary>
+    [Fact]
+    public async Task Start_BodyCutMidway_FailsAsResultNotException()
+    {
+        // scripted by function on purpose: the headers arrive and the body dies mid-stream,
+        // exactly as a connection cut after the first bytes of the answer behaves
+        var flow = new LoginFlowV2Client(new HttpClient(new ScriptedHandler(
+            () => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new CutMidJson() }))));
+
+        var result = await flow.StartAsync(ServerBase, CT);
+
+        Assert.True(result.IsFailure);
+    }
+
+    /// <summary>
+    /// The same door over a real socket: headers arrive, the first byte lands, then the
+    /// connection dies mid-body. The transport speaks of it as a transport failure - no JSON
+    /// family name at all - and even that must not escape through the port.
+    /// </summary>
+    [Fact]
+    public async Task Start_TransportCutMidBody_FailsAsResultNotException()
+    {
+        var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+
+        var listener = new HttpListener();
+        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+        listener.Start();
+        try
+        {
+            var served = Task.Run(async () =>
+            {
+                var context = await listener.GetContextAsync();
+                context.Response.StatusCode = 200;
+                context.Response.ContentType = "application/json";
+                context.Response.ContentLength64 = 100;
+                context.Response.OutputStream.Write(System.Text.Encoding.UTF8.GetBytes("{"));
+                context.Response.OutputStream.Flush();
+                context.Response.Abort(); // the pipe is cut while the body is still owed
+            });
+
+            var flow = new LoginFlowV2Client(new HttpClient());
+            var result = await flow.StartAsync(new Uri($"http://127.0.0.1:{port}/"), CT);
+
+            Assert.True(result.IsFailure);
+            await served;
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    /// <summary>
     /// Challenge stitched from the same fixture pair.
     /// </summary>
     private static LoginChallenge Challenge() => new(
@@ -421,6 +495,30 @@ public sealed class LoginFlowV2ClientTests
             ct.ThrowIfCancellationRequested();
             Delays.Add(delay);
             return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>
+    /// A body that dies mid-stream after real bytes: the transport reports the cut the way a
+    /// dropped connection reports it - not as the JSON family - at the exact place the port
+    /// must stay calm.
+    /// </summary>
+    private sealed class CutMidJson : HttpContent
+    {
+        /// <inheritdoc />
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes("""{"login": """));
+            await stream.FlushAsync();
+            throw new HttpRequestException(
+                "The response ended prematurely.", new IOException("The response ended prematurely."));
+        }
+
+        /// <inheritdoc />
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
         }
     }
 }

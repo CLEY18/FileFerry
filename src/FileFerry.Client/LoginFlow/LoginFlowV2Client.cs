@@ -213,9 +213,13 @@ public sealed class LoginFlowV2Client : ILoginFlow
         {
             return await response.Content.ReadFromJsonAsync<T>(cancellationToken: ct).ConfigureAwait(false);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            return default; // an HTML page instead of JSON (proxy error etc.) — treat as "not Nextcloud"
+            // the port speaks results, not exceptions: an HTML page instead of JSON, a body the
+            // transport cut mid-stream - whatever the reader calls it - is simply "not the
+            // answer", and the flow maps that as "not Nextcloud". Only the caller's own
+            // cancellation passes through: it is an order, not a broken answer.
+            return default;
         }
     }
 

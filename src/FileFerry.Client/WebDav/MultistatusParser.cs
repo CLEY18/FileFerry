@@ -33,6 +33,15 @@ public static class MultistatusParser
                 SyncError.Of(ErrorKind.Unknown, "Multistatus is not valid XML.", ex));
         }
 
+        // an honest 207 describes at least the resource it was asked about: without a single
+        // record the answer is a broken pipe wearing a tree's shape, and taken as an empty
+        // folder it would let the planner move a healthy local side into the buffer
+        if (!doc.Descendants(Dav + "response").Any())
+        {
+            return Result<IReadOnlyList<RemoteEntry>, SyncError>.Failure(
+                SyncError.Of(ErrorKind.Unknown, "Multistatus describes no resource."));
+        }
+
         var entries = new List<RemoteEntry>();
         foreach (var response in doc.Descendants(Dav + "response"))
         {
@@ -71,7 +80,8 @@ public static class MultistatusParser
                 || props.Descendants(Dav + "resourcetype").Any(rt => rt.Element(Dav + "collection") is not null);
 
             var etag = props.Element(Dav + "getetag")?.Value.Trim();
-            var size = long.TryParse(props.Element(Dav + "getcontentlength")?.Value, out var len) ? len : 0;
+            var size = long.TryParse(props.Element(Dav + "getcontentlength")?.Value,
+                NumberStyles.Integer, CultureInfo.InvariantCulture, out var len) ? len : 0;
             var modified = ParseHttpDate(props.Element(Dav + "getlastmodified")?.Value);
 
             entries.Add(new RemoteEntry(

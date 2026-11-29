@@ -13,6 +13,9 @@ public sealed class AndroidSafFolderPicker : ILocalFolderPicker
     /// <inheritdoc />
     public async Task<PickedFolder?> PickAsync(CancellationToken ct)
     {
+        // a request that arrived already cancelled must not open a window nobody waits for:
+        // the picker would sit on screen holding a result with no receiver
+        ct.ThrowIfCancellationRequested();
         if (Platform.CurrentActivity is not MainActivity { TreeLauncher: { } } activity)
         {
             return null; // Activity not yet / no longer available — cancel the pick without blowing up the UI

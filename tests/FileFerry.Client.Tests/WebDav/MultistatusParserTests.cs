@@ -122,6 +122,22 @@ public sealed class MultistatusParserTests
     }
 
     /// <summary>
+    /// An honest 207 describes at least one resource - the thing that was asked about. An answer
+    /// without a single record is a broken pipe, not an empty folder: accepted as a tree, it lets
+    /// the planner move a healthy local side into the buffer.
+    /// </summary>
+    [Fact]
+    public void Parse_NoResourceRecord_FailsNotEmptyTree()
+    {
+        const string bare = """<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"/>""";
+
+        var parsed = MultistatusParser.Parse(bare, Prefix);
+
+        Assert.True(parsed.IsFailure);
+        Assert.Equal(ErrorKind.Unknown, parsed.Error.Kind);
+    }
+
+    /// <summary>
     /// The account login itself written in Cyrillic: the server escapes it in every href of the
     /// body while the configured base address carries it escaped too — the prefix must be decoded
     /// with the same rule as the href, or the whole listing reads as somebody else's tree.
@@ -198,15 +214,6 @@ public sealed class MultistatusParserTests
 
         Assert.True(parsed.IsFailure);
         Assert.Equal(ErrorKind.Unknown, parsed.Error.Kind);
-    }
-
-    [Fact]
-    public void Parse_EmptyMultistatus_YieldsNoEntries()
-    {
-        var parsed = MultistatusParser.Parse("""<d:multistatus xmlns:d="DAV:"/>""", Prefix);
-
-        Assert.True(parsed.IsSuccess);
-        Assert.Empty(parsed.Value);
     }
 
     [Fact]
