@@ -267,6 +267,12 @@ public static class AppStrings
     /// </summary>
     public static string WizardStepOf => Get();
 
+    /// <summary>Accessibility label of a selected option chip (screen readers).</summary>
+    public static string A11ySelectedFormat => Get();
+
+    /// <summary>Accessibility label of a row: what it opens and the value it carries.</summary>
+    public static string A11yRowValueFormat => Get();
+
     /// <summary>
     /// Navigation button up the tree (step 1).
     /// </summary>

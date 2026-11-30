@@ -90,8 +90,20 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
     public string AccountLabel
     {
         get => _accountLabel;
-        private set => Set(ref _accountLabel, value);
+        private set
+        {
+            if (Set(ref _accountLabel, value))
+            {
+                Raise(nameof(AccountSemantic));
+            }
+        }
     }
+
+    /// <summary>
+    /// Screen-reader label of the account chip: the section and the account it shows.
+    /// </summary>
+    public string AccountSemantic =>
+        string.Format(AppStrings.A11yRowValueFormat, AppStrings.SettingsAccountTitle, AccountLabel);
 
     /// <summary>
     /// The account is reachable only in cleartext — the header wears the "unencrypted" badge
@@ -114,7 +126,18 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
     public bool IsBusy
     {
         get => _isRefreshing;
-        private set => Set(ref _isRefreshing, value);
+        private set
+        {
+            if (Set(ref _isRefreshing, value))
+            {
+                // Regression (row 90 walk): MAUI Buttons freeze CanExecute at binding time —
+                // the card menu buttons are built while a reload is busy, so every busy flip
+                // must re-query the gated commands or they stay disabled forever.
+                CardMenuCommand.RaiseCanExecuteChanged();
+                PauseCommand.RaiseCanExecuteChanged();
+                DeleteCommand.RaiseCanExecuteChanged();
+            }
+        }
     }
 
     /// <summary>

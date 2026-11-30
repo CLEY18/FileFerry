@@ -19,15 +19,14 @@
         HorizontalOptions="Center">
 
         <!-- account chip: tap → account screen; the outer row is the 48 dp touch box -->
-        <HorizontalStackLayout
+        <!-- the transparent button over the chip is its a11y door: the screen reader reads
+             the account and opens the account screen, the keyboard walks onto it -->
+        <Grid
             Grid.Row="0"
             Padding="{x:Static tok:DesignTokens.Space4}"
             MinimumHeightRequest="{x:Static tok:DesignTokens.TouchTargetAndroid}"
             HorizontalOptions="Start"
             VerticalOptions="Center">
-            <HorizontalStackLayout.GestureRecognizers>
-                <TapGestureRecognizer Command="{Binding AccountCommand}" />
-            </HorizontalStackLayout.GestureRecognizers>
             <HorizontalStackLayout
                 Spacing="{x:Static tok:DesignTokens.Space8}"
                 VerticalOptions="Start">
@@ -59,7 +58,12 @@
                         VerticalOptions="Center" />
                 </HorizontalStackLayout>
             </HorizontalStackLayout>
-        </HorizontalStackLayout>
+            <Button
+                BackgroundColor="Transparent"
+                tok:PressRipple.Enabled="True"
+                Command="{Binding AccountCommand}"
+                SemanticProperties.Description="{Binding AccountSemantic}" />
+        </Grid>
 
         <!-- pull-to-refresh = "check and sync everything" (the actual run is queued to the engine)-->
         <RefreshView
@@ -150,13 +154,11 @@
                                 Padding="{x:Static tok:DesignTokens.Space16}"
                                 HorizontalOptions="End"
                                 VerticalOptions="Start">
+                                <!-- a transparent Button over the glyph: TalkBack and the
+                                     keyboard reach the card menu the way the finger does -->
                                 <Grid
                                     WidthRequest="{x:Static tok:DesignTokens.TouchTargetAndroid}"
-                                    HeightRequest="{x:Static tok:DesignTokens.TouchTargetAndroid}"
-                                    SemanticProperties.Description="{x:Static res:AppStrings.CardActionMenu}">
-                                    <Grid.GestureRecognizers>
-                                        <TapGestureRecognizer Command="{Binding MenuCommand}" CommandParameter="{Binding .}" />
-                                    </Grid.GestureRecognizers>
+                                    HeightRequest="{x:Static tok:DesignTokens.TouchTargetAndroid}">
                                     <Label
                                         Text="{x:Static tok:GlyphMapping.MoreVert}"
                                         Style="{StaticResource IconGlyph24}"
@@ -164,6 +166,11 @@
                                         HorizontalOptions="End"
                                         VerticalOptions="Center"
                                         tok:A11y.IsDecorative="True" />
+                                    <Button
+                                        BackgroundColor="Transparent"
+                                        Command="{Binding MenuCommand}"
+                                        CommandParameter="{Binding .}"
+                                        SemanticProperties.Description="{x:Static res:AppStrings.CardActionMenu}" />
                                 </Grid>
                             </Grid>
                         </Grid>

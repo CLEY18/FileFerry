@@ -12,7 +12,8 @@ namespace FileFerry.Core.Tests.Localization;
 public class ResourceConventionTests
 {
     /// <summary>Values with no language of their own: brand names and a bare format string.</summary>
-    private static readonly string[] LanguageFreeKeys = ["AppDisplayName", "ThemeNextcloudLabel", "EventRaw"];
+    private static readonly string[] LanguageFreeKeys =
+        ["AppDisplayName", "ThemeNextcloudLabel", "EventRaw", "A11yRowValueFormat"];
 
     /// <summary>Script a locale is written — a code-point range per locale: adding a satellite means adding its row.</summary>
     private static readonly Dictionary<string, Func<char, bool>> ExpectedScript = new(StringComparer.OrdinalIgnoreCase)

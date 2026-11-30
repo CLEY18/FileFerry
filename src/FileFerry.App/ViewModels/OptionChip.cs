@@ -34,6 +34,7 @@ public abstract class OptionChip : Mvvm.ObservableObject
                 Raise(nameof(BackgroundToken));
                 Raise(nameof(TextToken));
                 Raise(nameof(MarkToken));
+                Raise(nameof(Description));
             }
         }
     }
@@ -53,4 +54,12 @@ public abstract class OptionChip : Mvvm.ObservableObject
     /// A selected chip paints it in the chip's own text color.
     /// </summary>
     public string MarkToken => IsSelected ? TextToken : string.Empty;
+
+    /// <summary>
+    /// What a screen reader says about this segment: the label, plus the selection state the
+    /// fill only shows visually.
+    /// </summary>
+    public string Description => IsSelected
+        ? string.Format(Resources.AppStrings.A11ySelectedFormat, Label)
+        : Label;
 }

@@ -151,10 +151,16 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
             {
                 RaisePrimary();
                 // All canExecute="!IsBusy" must be re-raised, otherwise buttons mounted during
-                // loading stay disabled forever (seen with PickLocal on step 2).
+                // loading stay disabled forever (seen with PickLocal on step 2). The folder
+                // rows are born inside a busy load too — since the overlay became Buttons,
+                // their gate must be re-queried with every busy flip.
                 UpCommand.RaiseCanExecuteChanged();
                 PickLocalCommand.RaiseCanExecuteChanged();
                 PrimaryCommand.RaiseCanExecuteChanged();
+                foreach (var row in Folders)
+                {
+                    (row.OpenCommand as Mvvm.AsyncRelayCommand)?.RaiseCanExecuteChanged();
+                }
             }
         }
     }

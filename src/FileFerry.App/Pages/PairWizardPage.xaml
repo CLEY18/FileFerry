@@ -89,11 +89,10 @@
             VerticalScrollBarVisibility="Never">
             <CollectionView.ItemTemplate>
                 <DataTemplate x:DataType="vm:RemoteBrowserRow">
-                    <!-- the pressable host gives the row the platform touch highlight; the row keeps its 64 dp height-->
-                    <views:PressableBorder BackgroundColor="Transparent">
-                        <views:PressableBorder.GestureRecognizers>
-                            <TapGestureRecognizer Command="{Binding OpenCommand}" CommandParameter="{Binding .}" />
-                        </views:PressableBorder.GestureRecognizers>
+                    <!-- the row is a Button's job, not a gestured container's: TalkBack reads
+                         the folder name and opens it, the keyboard walks the list; the ripple
+                         gives the platform highlight, the row keeps its 64 dp height-->
+                    <Grid>
                         <Grid
                             ColumnDefinitions="Auto,*,Auto"
                             ColumnSpacing="{x:Static tok:DesignTokens.Space12}"
@@ -118,7 +117,13 @@
                                 VerticalOptions="Center"
                                 tok:A11y.IsDecorative="True" />
                         </Grid>
-                    </views:PressableBorder>
+                        <Button
+                            BackgroundColor="Transparent"
+                            tok:PressRipple.Enabled="True"
+                            Command="{Binding OpenCommand}"
+                            CommandParameter="{Binding .}"
+                            SemanticProperties.Description="{Binding Name}" />
+                    </Grid>
                 </DataTemplate>
             </CollectionView.ItemTemplate>
             <CollectionView.EmptyView>

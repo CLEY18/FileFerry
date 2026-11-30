@@ -86,8 +86,20 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
     public string DefaultIntervalText
     {
         get => _defaultIntervalText;
-        private set => Set(ref _defaultIntervalText, value);
+        private set
+        {
+            if (Set(ref _defaultIntervalText, value))
+            {
+                Raise(nameof(DefaultIntervalSemantic));
+            }
+        }
     }
+
+    /// <summary>
+    /// Screen-reader label of the default-interval row: the setting and its current value.
+    /// </summary>
+    public string DefaultIntervalSemantic =>
+        string.Format(AppStrings.A11yRowValueFormat, AppStrings.SettingsDefaultIntervalTitle, DefaultIntervalText);
 
     /// <summary>
     /// "Wi-Fi/LAN only" constraint for new pairs (two-way switch).

@@ -56,6 +56,8 @@
   <data name="WizardTitle" xml:space="preserve"><value>Нова пара папок</value></data>
   <data name="WizardRootCrumb" xml:space="preserve"><value>Корінь сховища</value></data>
   <data name="WizardStepOf" xml:space="preserve"><value>Крок {0} із 3</value></data>
+  <data name="A11ySelectedFormat" xml:space="preserve"><value>{0} (вибрано)</value></data>
+  <data name="A11yRowValueFormat" xml:space="preserve"><value>{0}: {1}</value></data>
   <data name="WizardUp" xml:space="preserve"><value>Вгору</value></data>
   <data name="WizardChooseThisFolder" xml:space="preserve"><value>Вибрати цю папку</value></data>
   <data name="WizardFoldersEmpty" xml:space="preserve"><value>У цій папці немає підпапок — «Вибрати цю папку» синхронізує її як є.</value></data>

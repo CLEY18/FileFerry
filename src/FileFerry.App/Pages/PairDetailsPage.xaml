@@ -69,66 +69,77 @@
                 </VerticalStackLayout>
             </Border>
 
-            <!-- section nav: Conflicts → the conflicts screen (Warning-event counter)-->
-            <views:PressableBorder BackgroundColor="{DynamicResource Surface}" Padding="{x:Static tok:DesignTokens.Space16}">
-                <views:PressableBorder.StrokeShape>
-                    <RoundRectangle CornerRadius="{x:Static tok:DesignTokens.RadiusControl}" />
-                </views:PressableBorder.StrokeShape>
-                <views:PressableBorder.GestureRecognizers>
-                    <TapGestureRecognizer Command="{Binding OpenConflictsCommand}" />
-                </views:PressableBorder.GestureRecognizers>
-                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{x:Static tok:DesignTokens.Space12}">
-                    <Label
-                        Text="{x:Static tok:GlyphMapping.Merge}"
-                        Style="{StaticResource IconGlyph24}"
-                        TextColor="{DynamicResource StatusWarning}"
-                        VerticalOptions="Center"
-                        tok:A11y.IsDecorative="True" />
-                    <Label
-                        Grid.Column="1"
-                        Text="{x:Static res:AppStrings.DetailsConflictsTitle}"
-                        Style="{StaticResource Body15}"
-                        VerticalOptions="Center" />
-                    <Label
-                        Grid.Column="2"
-                        Text="{Binding ConflictsLine}"
-                        Style="{StaticResource Caption13}"
-                        TextColor="{DynamicResource TextSecondary}"
-                        VerticalOptions="Center" />
-                </Grid>
-            </views:PressableBorder>
+            <!-- section nav: Conflicts → the conflicts screen (Warning-event counter); the
+                 transparent button over the row is its a11y door - the card's pattern: the
+                 screen reader reads the destination with the counter and opens it, the
+                 keyboard walks onto it -->
+            <Grid>
+                <Border BackgroundColor="{DynamicResource Surface}" Padding="{x:Static tok:DesignTokens.Space16}">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="{x:Static tok:DesignTokens.RadiusControl}" />
+                    </Border.StrokeShape>
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{x:Static tok:DesignTokens.Space12}">
+                        <Label
+                            Text="{x:Static tok:GlyphMapping.Merge}"
+                            Style="{StaticResource IconGlyph24}"
+                            TextColor="{DynamicResource StatusWarning}"
+                            VerticalOptions="Center"
+                            tok:A11y.IsDecorative="True" />
+                        <Label
+                            Grid.Column="1"
+                            Text="{x:Static res:AppStrings.DetailsConflictsTitle}"
+                            Style="{StaticResource Body15}"
+                            VerticalOptions="Center" />
+                        <Label
+                            Grid.Column="2"
+                            Text="{Binding ConflictsLine}"
+                            Style="{StaticResource Caption13}"
+                            TextColor="{DynamicResource TextSecondary}"
+                            VerticalOptions="Center" />
+                    </Grid>
+                </Border>
+                <Button
+                    BackgroundColor="Transparent"
+                    tok:PressRipple.Enabled="True"
+                    Command="{Binding OpenConflictsCommand}"
+                    SemanticProperties.Description="{Binding ConflictsSemantic}" />
+            </Grid>
 
             <!-- section nav: deletion stash → the trash-buffer screen (count + TTL)-->
-            <views:PressableBorder BackgroundColor="{DynamicResource Surface}" Padding="{x:Static tok:DesignTokens.Space16}">
-                <views:PressableBorder.StrokeShape>
-                    <RoundRectangle CornerRadius="{x:Static tok:DesignTokens.RadiusControl}" />
-                </views:PressableBorder.StrokeShape>
-                <views:PressableBorder.GestureRecognizers>
-                    <TapGestureRecognizer Command="{Binding OpenStashCommand}" />
-                </views:PressableBorder.GestureRecognizers>
-                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{x:Static tok:DesignTokens.Space12}">
-                    <Label
-                        Text="{x:Static tok:GlyphMapping.RestoreFromTrash}"
-                        Style="{StaticResource IconGlyph24}"
-                        TextColor="{DynamicResource TextSecondary}"
-                        VerticalOptions="Center"
-                        tok:A11y.IsDecorative="True" />
-                    <VerticalStackLayout Grid.Column="1" Spacing="{x:Static tok:DesignTokens.Space4}">
-                        <Label Text="{x:Static res:AppStrings.DetailsStashTitle}" Style="{StaticResource Body15}" />
+            <Grid>
+                <Border BackgroundColor="{DynamicResource Surface}" Padding="{x:Static tok:DesignTokens.Space16}">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="{x:Static tok:DesignTokens.RadiusControl}" />
+                    </Border.StrokeShape>
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{x:Static tok:DesignTokens.Space12}">
                         <Label
-                            Text="{Binding StashLine}"
-                            Style="{StaticResource Caption13}"
-                            TextColor="{DynamicResource TextSecondary}" />
-                    </VerticalStackLayout>
-                    <Label
-                        Grid.Column="2"
-                        Text="{x:Static tok:GlyphMapping.ChevronRight}"
-                        Style="{StaticResource IconGlyph24}"
-                        TextColor="{DynamicResource TextDisabled}"
-                        VerticalOptions="Center"
-                        tok:A11y.IsDecorative="True" />
-                </Grid>
-            </views:PressableBorder>
+                            Text="{x:Static tok:GlyphMapping.RestoreFromTrash}"
+                            Style="{StaticResource IconGlyph24}"
+                            TextColor="{DynamicResource TextSecondary}"
+                            VerticalOptions="Center"
+                            tok:A11y.IsDecorative="True" />
+                        <VerticalStackLayout Grid.Column="1" Spacing="{x:Static tok:DesignTokens.Space4}">
+                            <Label Text="{x:Static res:AppStrings.DetailsStashTitle}" Style="{StaticResource Body15}" />
+                            <Label
+                                Text="{Binding StashLine}"
+                                Style="{StaticResource Caption13}"
+                                TextColor="{DynamicResource TextSecondary}" />
+                        </VerticalStackLayout>
+                        <Label
+                            Grid.Column="2"
+                            Text="{x:Static tok:GlyphMapping.ChevronRight}"
+                            Style="{StaticResource IconGlyph24}"
+                            TextColor="{DynamicResource TextDisabled}"
+                            VerticalOptions="Center"
+                            tok:A11y.IsDecorative="True" />
+                    </Grid>
+                </Border>
+                <Button
+                    BackgroundColor="Transparent"
+                    tok:PressRipple.Enabled="True"
+                    Command="{Binding OpenStashCommand}"
+                    SemanticProperties.Description="{Binding StashSemantic}" />
+            </Grid>
 
             <!-- pair journal: latest events of the last run-->
             <VerticalStackLayout Spacing="{x:Static tok:DesignTokens.Space8}">
@@ -167,23 +178,27 @@
             <!-- pair settings: interval (tap → sheet)-->
             <VerticalStackLayout Spacing="{x:Static tok:DesignTokens.Space8}">
                 <Label Text="{x:Static res:AppStrings.DetailsSettingsTitle}" Style="{StaticResource Body15Strong}" />
-                <views:PressableBorder BackgroundColor="{DynamicResource Surface}" Padding="{x:Static tok:DesignTokens.Space16}">
-                    <views:PressableBorder.StrokeShape>
-                        <RoundRectangle CornerRadius="{x:Static tok:DesignTokens.RadiusControl}" />
-                    </views:PressableBorder.StrokeShape>
-                    <views:PressableBorder.GestureRecognizers>
-                        <TapGestureRecognizer Command="{Binding ChangeIntervalCommand}" />
-                    </views:PressableBorder.GestureRecognizers>
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{x:Static tok:DesignTokens.Space8}">
-                        <Label Text="{x:Static res:AppStrings.DetailsIntervalTitle}" Style="{StaticResource Body15}" />
-                        <Label
-                            Grid.Column="1"
-                            Text="{Binding IntervalValue}"
-                            Style="{StaticResource Caption13}"
-                            TextColor="{DynamicResource PrimaryText}"
-                            VerticalOptions="Center" />
-                    </Grid>
-                </views:PressableBorder>
+                <Grid>
+                    <Border BackgroundColor="{DynamicResource Surface}" Padding="{x:Static tok:DesignTokens.Space16}">
+                        <Border.StrokeShape>
+                            <RoundRectangle CornerRadius="{x:Static tok:DesignTokens.RadiusControl}" />
+                        </Border.StrokeShape>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{x:Static tok:DesignTokens.Space8}">
+                            <Label Text="{x:Static res:AppStrings.DetailsIntervalTitle}" Style="{StaticResource Body15}" />
+                            <Label
+                                Grid.Column="1"
+                                Text="{Binding IntervalValue}"
+                                Style="{StaticResource Caption13}"
+                                TextColor="{DynamicResource PrimaryText}"
+                                VerticalOptions="Center" />
+                        </Grid>
+                    </Border>
+                    <Button
+                        BackgroundColor="Transparent"
+                        tok:PressRipple.Enabled="True"
+                        Command="{Binding ChangeIntervalCommand}"
+                        SemanticProperties.Description="{Binding IntervalSemantic}" />
+                </Grid>
             </VerticalStackLayout>
 
             <!-- actions (no Filled on this screen — only Tonal/Text/Destructive)-->

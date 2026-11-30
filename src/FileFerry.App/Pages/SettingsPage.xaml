@@ -27,23 +27,29 @@
 
             <!-- defaults for new pairs-->
             <VerticalStackLayout Spacing="{x:Static tok:DesignTokens.Space8}">
-                <views:PressableBorder BackgroundColor="{DynamicResource Surface}" Padding="{x:Static tok:DesignTokens.Space16}">
-                    <views:PressableBorder.StrokeShape>
-                        <RoundRectangle CornerRadius="{x:Static tok:DesignTokens.RadiusControl}" />
-                    </views:PressableBorder.StrokeShape>
-                    <views:PressableBorder.GestureRecognizers>
-                        <TapGestureRecognizer Command="{Binding ChangeDefaultIntervalCommand}" />
-                    </views:PressableBorder.GestureRecognizers>
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{x:Static tok:DesignTokens.Space8}">
-                        <Label Text="{x:Static res:AppStrings.SettingsDefaultIntervalTitle}" Style="{StaticResource Body15}" />
-                        <Label
-                            Grid.Column="1"
-                            Text="{Binding DefaultIntervalText}"
-                            Style="{StaticResource Caption13}"
-                            TextColor="{DynamicResource PrimaryText}"
-                            VerticalOptions="Center" />
-                    </Grid>
-                </views:PressableBorder>
+                <!-- the transparent button over the row is its a11y door: the screen reader
+                     reads the setting with its current value and opens the sheet -->
+                <Grid>
+                    <Border BackgroundColor="{DynamicResource Surface}" Padding="{x:Static tok:DesignTokens.Space16}">
+                        <Border.StrokeShape>
+                            <RoundRectangle CornerRadius="{x:Static tok:DesignTokens.RadiusControl}" />
+                        </Border.StrokeShape>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{x:Static tok:DesignTokens.Space8}">
+                            <Label Text="{x:Static res:AppStrings.SettingsDefaultIntervalTitle}" Style="{StaticResource Body15}" />
+                            <Label
+                                Grid.Column="1"
+                                Text="{Binding DefaultIntervalText}"
+                                Style="{StaticResource Caption13}"
+                                TextColor="{DynamicResource PrimaryText}"
+                                VerticalOptions="Center" />
+                        </Grid>
+                    </Border>
+                    <Button
+                        BackgroundColor="Transparent"
+                        tok:PressRipple.Enabled="True"
+                        Command="{Binding ChangeDefaultIntervalCommand}"
+                        SemanticProperties.Description="{Binding DefaultIntervalSemantic}" />
+                </Grid>
                 <Border BackgroundColor="{DynamicResource Surface}" Padding="{x:Static tok:DesignTokens.Space16}">
                     <Border.StrokeShape>
                         <RoundRectangle CornerRadius="{x:Static tok:DesignTokens.RadiusControl}" />

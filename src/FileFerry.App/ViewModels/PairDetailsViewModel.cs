@@ -175,8 +175,20 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
     public string ConflictsLine
     {
         get => _conflictsLine;
-        private set => Set(ref _conflictsLine, value);
+        private set
+        {
+            if (Set(ref _conflictsLine, value))
+            {
+                Raise(nameof(ConflictsSemantic));
+            }
+        }
     }
+
+    /// <summary>
+    /// Screen-reader label of the conflicts row: where it leads and how much waits there.
+    /// </summary>
+    public string ConflictsSemantic =>
+        string.Format(AppStrings.A11yRowValueFormat, AppStrings.DetailsConflictsTitle, ConflictsLine);
 
     /// <summary>
     /// Stash copy counter + TTL note in the trash buffer screen-navigation section.
@@ -184,8 +196,20 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
     public string StashLine
     {
         get => _stashLine;
-        private set => Set(ref _stashLine, value);
+        private set
+        {
+            if (Set(ref _stashLine, value))
+            {
+                Raise(nameof(StashSemantic));
+            }
+        }
     }
+
+    /// <summary>
+    /// Screen-reader label of the trash-buffer row: where it leads and what it holds.
+    /// </summary>
+    public string StashSemantic =>
+        string.Format(AppStrings.A11yRowValueFormat, AppStrings.DetailsStashTitle, StashLine);
 
     /// <summary>
     /// Current interval (the wizard chip's localized label).
@@ -193,8 +217,20 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
     public string IntervalValue
     {
         get => _intervalValue;
-        private set => Set(ref _intervalValue, value);
+        private set
+        {
+            if (Set(ref _intervalValue, value))
+            {
+                Raise(nameof(IntervalSemantic));
+            }
+        }
     }
+
+    /// <summary>
+    /// Screen-reader label of the interval row: the setting and its current value.
+    /// </summary>
+    public string IntervalSemantic =>
+        string.Format(AppStrings.A11yRowValueFormat, AppStrings.DetailsIntervalTitle, IntervalValue);
 
     /// <summary>
     /// Pause toggle: two-way; the last user choice wins and persists serialized — a change
