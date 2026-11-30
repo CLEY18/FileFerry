@@ -65,6 +65,12 @@ public sealed class SqliteStore : IAsyncDisposable
     /// </summary>
     public async Task MigrateAsync(CancellationToken ct)
     {
+        if (_migrated)
+        {
+            return; // the success latch: a current schema makes every later call the cheap no-op
+                    // the initializer promises; a failed pass never sets the latch, so it stays retryable
+        }
+
         await _migrateGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {

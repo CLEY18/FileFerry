@@ -494,7 +494,7 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
         }
         catch (OperationCanceledException)
         {
-            // Canceled during the write — the pair was not saved; a repeat tap is safe (one-write UoW).
+            // Canceled during the write — the pair was not saved; a repeat tap is safe (one write).
         }
         finally
         {

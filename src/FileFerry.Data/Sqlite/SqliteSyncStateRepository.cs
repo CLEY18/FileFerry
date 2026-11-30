@@ -11,7 +11,8 @@ namespace FileFerry.Data.Sqlite;
 /// SQLite adapter for <see cref="ISyncStateRepository"/>: baseline,
 /// write-ahead journal and run log. Reads use their own connection (WAL allows parallel
 /// ones); every write goes through the <see cref="WriteQueue"/>.
-/// Baseline replacement happens in one transaction — the UoW ground for invariant.
+/// Baseline replacement happens in one transaction — the ground the applied-only invariant
+/// rests on: the journal is stamped first, this projection follows in its own transaction.
 /// </summary>
 public sealed class SqliteSyncStateRepository : ISyncStateRepository
 {

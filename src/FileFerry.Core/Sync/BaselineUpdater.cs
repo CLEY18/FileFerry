@@ -6,7 +6,7 @@ namespace FileFerry.Core.Sync;
 
 /// <summary>
 /// BaselineUpdater stage: the new baseline comes <b>only from successfully applied</b>
-/// operations (invariant, one UoW). Projection is a pure function; the swap is a single
+/// operations (invariant). Projection is a pure function; the swap is a single
 /// SQLite transaction via <see cref="ISyncStateRepository.ReplaceBaselineAsync"/>.
 /// </summary>
 /// <param name="state">The pair's state repository.</param>
@@ -65,7 +65,7 @@ public sealed class BaselineUpdater(ISyncStateRepository state, IStashPolicy sta
     }
 
     /// <summary>
-    /// Compute and write the new baseline (UoW boundary: one replacement = one transaction).
+    /// Compute and write the new baseline: one replacement = one transaction of its own,
     /// </summary>
     /// <param name="pairId">The pair whose baseline row set is replaced.</param>
     /// <param name="applied">The run's applied operations (from <c>ExecutionReport.Applied</c>).</param>
@@ -74,7 +74,7 @@ public sealed class BaselineUpdater(ISyncStateRepository state, IStashPolicy sta
     /// <see langword="null"/> — no backfill. The scan never seeds new rows.</param>
     /// <param name="localScanned">The local-scan snapshot (with hatch hashes): caches the evidence
     /// the baseline so later runs don't re-hash; <see langword="null"/> — no backfill.</param>
-    /// <param name="ct">Cancellation; the replacement UoW is never half-applied.</param>
+    /// <param name="ct">Cancellation; the replacement transaction never half-applies.</param>
     public async Task ApplyAsync(
         Guid pairId, IReadOnlyList<SyncOperation> applied,
         IReadOnlyList<FileSnapshot>? remoteScanned = null,

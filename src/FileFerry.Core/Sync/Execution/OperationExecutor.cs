@@ -5,7 +5,7 @@ using FileFerry.Core.Ports;
 namespace FileFerry.Core.Sync.Execution;
 
 /// <summary>
-/// Execution summary: applied operations (in order) — input for BaselineUpdater (UoW) 
+/// Execution summary: applied operations (in order) — input for the baseline projection 
 /// plus the failure that stopped the run (the baseline then doesn't move).
 /// </summary>
 /// <param name="Applied">Operations carried to Applied state.</param>

@@ -23,9 +23,9 @@ public sealed record SyncRunReport(
     SyncError? Error);
 
 /// <summary>
-/// Orchestrator of pipeline for one pair: probe → scan → plan → execute → baseline-UoW → run-log.
+/// Orchestrator of pipeline for one pair: probe → scan → plan → execute → baseline projection → run-log.
 /// Invariants: keyed lock (one pair — one active run; a second trigger is refused without a
-/// queue); the baseline moves only by actually applied operations in one UoW (even when the
+/// queue); the baseline moves only by actually applied operations, as one replacement (even when the
 /// run is stopped by a step failure); a cancelled/crashed journal takes priority over planning
 /// (resume), and a journal with a step failure goes to quarantine — the next run plans from state.
 /// Cancellation stops the run between steps; the journal stays.
@@ -286,7 +286,7 @@ public sealed class SyncRun
             report = await executor.ExecuteAsync(context, plan.Value.Operations, ct).ConfigureAwait(false);
         }
 
-        // UoW the whole set of applied operations is projected into the baseline by one
+        // The whole set of applied operations is projected into the baseline by one
         // replacement; fresh scan evidence heals rows the operations didn't touch.
         // This also happens on a step failure (journal quarantined): "applied" ≠ "run
         // completed", and without this the applied state would become a "ghost" and churn the next plan.
@@ -335,7 +335,7 @@ public sealed class SyncRun
 
     /// <summary>
     /// A keep-side resolution as a short run under the same pair lock: scan → resolution plan →
-    /// journaled execution → baseline-UoW. Explicit user intent, so the paused flag does not
+    /// journaled execution → baseline projection. Explicit user intent, so the paused flag does not
     /// block it; a busy pair is refused like a second trigger, and a cut resolution leaves its
     /// journal for the next run's resume — same recovery contract as a plain run.
     /// </summary>
@@ -433,7 +433,7 @@ public sealed class SyncRun
 
     /// <summary>
     /// Resolution pipeline: the same gates as a plain run (scope, probe, scans), then the
-    /// resolver's plan instead of diff-planning; baseline UoW and run-log follow the identical rule.
+    /// resolver's plan instead of diff-planning; the baseline projection and the run-log follow the identical rule.
     /// Exactly one of <paramref name="side"/> (a keep-side file resolution) and
     /// <paramref name="folder"/> (a folder-conflict action) is set.
     /// </summary>

@@ -706,7 +706,7 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
     }
 
     /// <summary>
-    /// Single config write + scheduling sync + reload (one UoW per change).
+    /// Single config write + scheduling sync + reload (one write per change).
     /// </summary>
     private async Task SaveAsync(FolderPair pair, CancellationToken ct)
     {

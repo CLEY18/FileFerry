@@ -4,7 +4,8 @@ namespace FileFerry.Core.Ports;
 
 /// <summary>
 /// Persistence of sync state (SQLite in Data): pair baseline, operation write-ahead journal, run journal.
-/// All methods run under one outer Unit of Work: invariant "baseline only for applied ops".
+/// There is no ambient transaction: each method is atomic on the storage's single writer, and
+/// ordering keeps the invariant "baseline only for applied ops" — journal first, projection after.
 /// </summary>
 public interface ISyncStateRepository
 {
@@ -14,7 +15,8 @@ public interface ISyncStateRepository
     Task<IReadOnlyList<FileSnapshot>> LoadBaselineAsync(Guid pairId, CancellationToken ct);
 
     /// <summary>
-    /// Fully replace the pair's baseline (called only inside a UoW after successful operations).
+    /// Fully replace the pair's baseline (one transaction of its own, written only after the
+    /// operations it projects have been stamped Applied in the journal).
     /// </summary>
     /// <param name="pairId">Baseline table key — every row of this pair is replaced.</param>
     /// <param name="baseline">New full snapshot of the last shared state.</param>
@@ -26,7 +28,8 @@ public interface ISyncStateRepository
     /// Append a write-ahead-journal record (Planned — before execution, Applied/Failed — after).
     /// </summary>
     /// <param name="pairId">Pair whose journal receives the row.</param>
-    /// <param name="entry">Journal record (Seq is assigned monotonically by the repository).</param>
+    /// <param name="entry">Journal record; Seq comes from the executor (the plan's 1-based index)
+    /// and upserts by (pair, Seq).</param>
     /// <param name="ct">Cannot revoke this record: a journal stamp documents work already done
     /// or honestly attempted, so the storage completes it with its own patience.</param>
     Task AppendJournalAsync(Guid pairId, JournalEntry entry, CancellationToken ct);
@@ -44,7 +47,7 @@ public interface ISyncStateRepository
     Task ClearJournalAsync(Guid pairId, CancellationToken ct);
 
     /// <summary>
-    /// Write/update the run's summary with events (UoW boundary). Presentation data: the engine
+    /// Write/update the run's summary with events. Presentation data: the engine
     /// degrades a rejected write, so a run's outcome never depends on this row surviving.
     /// </summary>
     Task SaveRunLogAsync(SyncRunLog runLog, CancellationToken ct);

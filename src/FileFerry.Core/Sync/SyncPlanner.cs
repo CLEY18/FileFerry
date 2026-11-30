@@ -6,7 +6,7 @@ namespace FileFerry.Core.Sync;
 /// <summary>
 /// Composition of the pipeline's pure part (scan results → Diff → Plan) into one call — the point
 /// where a "partial scan failure" stops the run before any operations (catalog scenario).
-/// Scan IO and execution stay outside: SyncRun supplies the keyed lock, journal, and baseline UoW.
+/// Scan IO and execution stay outside: SyncRun supplies the keyed lock, the journal, and the baseline projection.
 /// </summary>
 public sealed class SyncPlanner
 {

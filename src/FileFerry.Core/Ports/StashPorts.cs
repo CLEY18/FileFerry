@@ -38,7 +38,7 @@ public sealed record OrphanedStashEntry(
 
 /// <summary>
 /// Persistence of the stash-buffer index (SQLite in Data). Writes happen in the executor inside
-/// the delete's UoW (invariant: copy first, then delete); reads — pair details / trash buffer screen;
+/// the delete's sequence (invariant: copy first, then delete); reads — pair details / trash buffer screen;
 /// index removal — the TTL purge (a restore keeps its copy until retention ends).
 /// </summary>
 public interface IStashRepository

@@ -148,7 +148,7 @@ public enum SyncRunOutcome
 
 /// <summary>
 /// Record of one run: identity, time bounds, outcome, and events.
-/// Written through ISyncStateRepository (UoW).
+/// Written through ISyncStateRepository.
 /// </summary>
 /// <param name="RunId">Unique id of this run (history-row identity).</param>
 /// <param name="PairId">The pair this run synced (baseline and lock key).</param>
