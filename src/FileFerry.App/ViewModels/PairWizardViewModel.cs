@@ -32,6 +32,7 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
     private PickedFolder? _local;
     private int _step = 1;
     private bool _isBusy;
+    private bool _detached; // the departure every late answer reads: a gone wizard paints nothing and navigates nowhere
     private bool _wifiOnly = true;
     private string _breadcrumb = AppStrings.WizardRootCrumb;
     private string? _errorText;
@@ -57,7 +58,7 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
         _notifications = notifications;
         _wifiOnly = defaults.DefaultWifiOnly;
 
-        UpCommand = new Mvvm.AsyncRelayCommand(_ => GoUpAsync(), () => !IsBusy);
+        UpCommand = new Mvvm.AsyncRelayCommand(ct => GoUpAsync(ct), () => !IsBusy);
         PickLocalCommand = new Mvvm.AsyncRelayCommand(PickLocalAsync, () => !IsBusy);
         PrimaryCommand = new Mvvm.AsyncRelayCommand(RunPrimaryAsync, () => !IsBusy);
 
@@ -255,6 +256,7 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
     /// </summary>
     public async Task LoadAsync(CancellationToken ct)
     {
+        _detached = false; // this is the attach point: an appearing wizard is alive again
         if (_browser is not null)
         {
             return; // already initialized — OnAppearing may fire more than once
@@ -268,6 +270,11 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
             {
                 await Application.Current!.Dispatcher.DispatchAsync(async () =>
                 {
+                    if (_detached)
+                    {
+                        return; // the alert of a departed wizard is a stranger's alert
+                    }
+
                     await _dialogs.ShowAlertAsync(AppStrings.WizardNoAccountTitle, AppStrings.WizardNoAccountBody, AppStrings.HelpOk, ct);
                     await _navigation.BackAsync(ct);
                 });
@@ -312,6 +319,11 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
             var listed = await _browser.ListAsync(folder, ct);
             await Application.Current!.Dispatcher.DispatchAsync(() =>
             {
+                if (_detached)
+                {
+                    return; // a level that landed after the departure paints no gone wizard
+                }
+
                 if (listed.IsFailure)
                 {
                     ErrorText = string.Format(AppStrings.WizardLoadFailed, Services.ErrorUi.Describe(listed.Error));
@@ -351,11 +363,13 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
     private Mvvm.AsyncRelayCommand OpenFolderCommand(RemotePath path) =>
         new(async (_, ct) => await LoadFolderAsync(path, ct), _ => !IsBusy);
 
-    private async Task GoUpAsync()
+    private async Task GoUpAsync(CancellationToken ct)
     {
         if (!_current.IsRoot)
         {
-            await LoadFolderAsync(_current.Parent, CancellationToken.None);
+            // the step back rides the command's patience, not an immortal one: leaving the
+            // wizard while the parent level loads must retire the read with the screen
+            await LoadFolderAsync(_current.Parent, ct);
         }
     }
 
@@ -378,7 +392,16 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
             var picked = await _folderPicker.PickAsync(ct); // null — cancelled by the user; state unchanged
             if (picked is not null)
             {
-                await Application.Current!.Dispatcher.DispatchAsync(() => Local = picked);
+                // a pick that returned after the wizard was left binds no folder to a screen
+                // nobody is on; the tree's grant stays taken - the reconciler keeps it only
+                // while a pair needs it, an unclaimed one is gathered on the next boot
+                await Application.Current!.Dispatcher.DispatchAsync(() =>
+                {
+                    if (!_detached)
+                    {
+                        Local = picked;
+                    }
+                });
             }
         }
         catch (OperationCanceledException)
@@ -457,6 +480,12 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
             _ = _notifications.RequestAsync();
             await Application.Current!.Dispatcher.DispatchAsync(async () =>
             {
+                if (_detached)
+                {
+                    return; // the pair is saved and scheduled - that is the promise; the way
+                            // back belongs to a screen the user has already left by their own road
+                }
+
                 // the list is already re-loading behind the way back - a quiet notice carries
                 // the moment, no confirmation dialog in the path to the new pair
                 await _dialogs.NotifyAsync(AppStrings.WizardPairCreatedNotify, ct);
@@ -472,6 +501,13 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
             await Application.Current!.Dispatcher.DispatchAsync(() => IsBusy = false);
         }
     }
+
+    /// <summary>
+    /// The wizard is gone (page.OnDisappearing): a save confirmed on it still writes the pair -
+    /// that work belongs to the configuration, not to a page - but no late list, folder pick,
+    /// notice or navigation comes from a screen nobody is on.
+    /// </summary>
+    public void Detach() => _detached = true;
 
     /// <summary>
     /// Re-raises the step's derived properties.

@@ -29,6 +29,7 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
     private readonly WelcomeGate _gate;
     private readonly Services.IFolderGrants _grants;
     private bool _isRefreshing;
+    private int _finishEdgePending; // a run finished while a reload was mid-flight (see OnStatusChanged)
     private bool _detached; // hub callbacks must not resurrect the screen they raced (see Detach)
     public PairListViewModel(
         IFolderPairRepository pairs,
@@ -175,6 +176,13 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
         }
         catch (Exception ex)
         {
+            if (_detached)
+            {
+                // the alert of a departed list would pop over the screen the user reached next;
+                // the next appearance reloads and the failure says itself again
+                return;
+            }
+
             // a reload that fails silently leaves the list on stale cards with no trace
             await _dialogs.ShowAlertAsync(
                 AppStrings.ScreenLoadFailedTitle,
@@ -185,6 +193,12 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
         finally
         {
             await Application.Current!.Dispatcher.DispatchAsync(() => IsBusy = false);
+            if (Interlocked.Exchange(ref _finishEdgePending, 0) == 1 && !_detached)
+            {
+                // the finish that arrived mid-reload gets its reload now that the settle
+                // can see it: the chip cannot stay a liar because of a race with the pull
+                _ = RefreshAsync();
+            }
         }
     }
 
@@ -384,9 +398,19 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
             }
 
             var finishedHere = wasRunning.Any(id => !_running.Contains(id));
-            if (finishedHere && !_isRefreshing)
+            if (finishedHere)
             {
-                _ = RefreshAsync(); // the summary of the finished run comes from the repository
+                if (_isRefreshing)
+                {
+                    // a reload already mid-flight reads logs from before this finish — its
+                    // answer would carry the old chip; the edge waits behind the flag and is
+                    // re-checked the moment the reload settles, so it cannot be swallowed
+                    Interlocked.Exchange(ref _finishEdgePending, 1);
+                }
+                else
+                {
+                    _ = RefreshAsync(); // the summary of the finished run comes from the repository
+                }
             }
         });
 

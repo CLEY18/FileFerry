@@ -23,6 +23,7 @@ public sealed class ConflictsViewModel : Mvvm.ObservableObject
     private readonly SyncRun _syncRun;
     private Guid _pairId;
     private bool _isEmpty = true;
+    private bool _detached; // the departure the resolutions must read: work stays, the screen's voice goes
 
     public ConflictsViewModel(ISyncStateRepository state, IClock clock, IAppDialogs dialogs, SyncRun syncRun)
     {
@@ -98,6 +99,7 @@ public sealed class ConflictsViewModel : Mvvm.ObservableObject
     public async Task LoadAsync(Guid pairId, CancellationToken ct)
     {
         _pairId = pairId;
+        _detached = false; // this is the attach point: an appearing screen is alive again
         try
         {
             var runs = await _state.RecentRunsAsync(pairId, 20, ct);
@@ -137,6 +139,11 @@ public sealed class ConflictsViewModel : Mvvm.ObservableObject
 
             await Application.Current!.Dispatcher.DispatchAsync(() =>
             {
+                if (_detached)
+                {
+                    return; // a read that landed after the departure paints no gone screen
+                }
+
                 Items.Clear();
                 foreach (var row in rows)
                 {
@@ -152,6 +159,13 @@ public sealed class ConflictsViewModel : Mvvm.ObservableObject
         }
         catch (Exception ex)
         {
+            if (_detached)
+            {
+                // the alert of a departed screen would pop over whatever the user reached next;
+                // returning to this screen reloads it and the failure says itself again
+                return;
+            }
+
             // a reload that fails silently leaves the conflict list on stale rows with no trace
             await _dialogs.ShowAlertAsync(
                 AppStrings.ScreenLoadFailedTitle,
@@ -187,7 +201,14 @@ public sealed class ConflictsViewModel : Mvvm.ObservableObject
             return;
         }
 
-        var result = await _syncRun.ResolveConflictAsync(_pairId, row.Path, side, ct);
+        // confirmed: the resolution is no longer this screen's property - it runs on to its
+        // end however the user travels; only its answers to the user watch the departure
+        var result = await _syncRun.ResolveConflictAsync(_pairId, row.Path, side, CancellationToken.None);
+        if (_detached)
+        {
+            return;
+        }
+
         if (result.IsFailure)
         {
             await _dialogs.ShowAlertAsync(
@@ -232,7 +253,14 @@ public sealed class ConflictsViewModel : Mvvm.ObservableObject
             return;
         }
 
-        var result = await _syncRun.ResolveConflictAsync(_pairId, row.Path, action, ct);
+        // the same promise as the keep-side door: confirmed work finishes, the departed screen
+        // keeps no voice in it
+        var result = await _syncRun.ResolveConflictAsync(_pairId, row.Path, action, CancellationToken.None);
+        if (_detached)
+        {
+            return;
+        }
+
         if (result.IsFailure)
         {
             await _dialogs.ShowAlertAsync(
@@ -249,6 +277,23 @@ public sealed class ConflictsViewModel : Mvvm.ObservableObject
 
         await _dialogs.NotifyAsync(successBody, ct);
         await LoadAsync(_pairId, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// The screen is gone (page.OnDisappearing): a resolution confirmed on it still runs to
+    /// completion - its work belongs to the data, not to a page - but its notices, alerts and
+    /// reloads stay unsaid: the returning screen reloads and reads the truth from the journal.
+    /// A confirmation still unanswered dies with the screen, like on every other screen here.
+    /// </summary>
+    public void Detach()
+    {
+        _detached = true;
+        KeepServerCommand.Cancel();
+        KeepLocalCommand.Cancel();
+        FolderRenameServerCommand.Cancel();
+        FolderRenameLocalCommand.Cancel();
+        FolderDeleteServerCommand.Cancel();
+        FolderDeleteLocalCommand.Cancel();
     }
 
     /// <summary>

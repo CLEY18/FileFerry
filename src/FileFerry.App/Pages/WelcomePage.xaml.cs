@@ -8,8 +8,11 @@ namespace FileFerry.App.Pages;
 /// </summary>
 public sealed partial class WelcomePage : ContentPage
 {
+    private readonly WelcomeViewModel _viewModel;
+
     public WelcomePage(WelcomeViewModel viewModel)
     {
+        _viewModel = viewModel;
         BindingContext = viewModel;
         InitializeComponent();
     }
@@ -23,5 +26,19 @@ public sealed partial class WelcomePage : ContentPage
     {
         Application.Current?.Quit();
         return true;
+    }
+
+    /// <inheritdoc />
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        _viewModel.Attach(); // a late flow answer may speak to the screen again
+    }
+
+    /// <inheritdoc />
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        _viewModel.Detach(); // the return from the WebView is an appear; a departure in flight is silent
     }
 }

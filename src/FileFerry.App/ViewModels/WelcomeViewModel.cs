@@ -21,6 +21,7 @@ public sealed class WelcomeViewModel : Mvvm.ObservableObject
     private bool _showManualIp;
     private bool _isEntryFocused;
     private string? _errorText;
+    private bool _detached; // the departure the connect result must read: a late answer navigates no stranger's screen
 
     public WelcomeViewModel(ILoginFlow loginFlow, LoginSession session, INavigationService navigation, IAppDialogs dialogs)
     {
@@ -107,6 +108,18 @@ public sealed class WelcomeViewModel : Mvvm.ObservableObject
     /// </summary>
     public Mvvm.AsyncRelayCommand HelpCommand { get; }
 
+    /// <summary>
+    /// The screen is seen again (page.OnAppearing): it is alive, late answers may speak to it.
+    /// </summary>
+    public void Attach() => _detached = false;
+
+    /// <summary>
+    /// The screen is gone (page.OnDisappearing): a flow start that lands afterwards must not
+    /// push the WebView over whatever screen the user reached next, and must not hand the poll
+    /// challenge to a flow nobody is watching.
+    /// </summary>
+    public void Detach() => _detached = true;
+
     private async Task ConnectAsync(CancellationToken ct)
     {
         ErrorText = null;
@@ -129,6 +142,13 @@ public sealed class WelcomeViewModel : Mvvm.ObservableObject
             // The Client runs with ConfigureAwait(false) — continuations touch Shell only via the UI dispatcher.
             await Application.Current!.Dispatcher.DispatchAsync(() =>
             {
+                if (_detached)
+                {
+                    return Task.CompletedTask; // the user left while the flow was starting: no
+                                               // navigation from a departed screen, no challenge
+                                               // parked for an unwatched poll
+                }
+
                 if (started.IsSuccess)
                 {
                     _session.Challenge = started.Value;

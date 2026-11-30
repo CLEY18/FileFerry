@@ -37,4 +37,11 @@ public sealed partial class ConflictsPage : ContentPage, IQueryAttributable
             _ = _viewModel.LoadAsync(id, CancellationToken.None);
         }
     }
+
+    /// <inheritdoc />
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        _viewModel.Detach(); // a confirmed resolution finishes; its screen's voice does not follow the user
+    }
 }

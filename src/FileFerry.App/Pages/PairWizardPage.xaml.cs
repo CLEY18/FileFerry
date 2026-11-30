@@ -23,4 +23,11 @@ public sealed partial class PairWizardPage : ContentPage
         base.OnAppearing();
         _ = _viewModel.LoadAsync(CancellationToken.None); // idempotent — repeat appearances are ignored
     }
+
+    /// <inheritdoc />
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        _viewModel.Detach(); // a confirmed save finishes; late levels, picks and notices stay silent
+    }
 }
