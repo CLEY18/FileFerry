@@ -196,6 +196,25 @@ public abstract class LocalFileSystemContract
             () => fs.CopyAsync(RelativePath.Parse("seed.txt"), RelativePath.Parse("copy.txt"), cancelled.Token));
     }
 
+    /// <summary>
+    /// The copy follows the write's shape: only tmp plus rename may touch the canonical name.
+    /// A copy stopped halfway leaves no half file under the final name — an unindexed,
+    /// un-TTL'd half copy there is a file the journal never promised and no purge will find.
+    /// </summary>
+    [Fact]
+    public async Task Copy_CancelledLeavesNoCanonicalTarget()
+    {
+        var fs = Create();
+        await fs.WriteAsync(RelativePath.Parse("seed.bin"), new MemoryStream([1, 2, 3, 4]), CancellationToken.None);
+        var target = RelativePath.Parse("FileFerry Trash/2026/seed.bin");
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => fs.CopyAsync(RelativePath.Parse("seed.bin"), target, cancelled.Token));
+        Assert.False((await fs.ExistsAsync(target, CancellationToken.None)).Value);
+    }
+
     private static byte[] ToArray(Stream stream)
     {
         using var buffer = new MemoryStream();

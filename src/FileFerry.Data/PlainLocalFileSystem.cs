@@ -164,6 +164,9 @@ public sealed class PlainLocalFileSystem : ILocalFileSystem
     {
         var fullFrom = ToFull(from);
         var fullTo = ToFull(to);
+        var tmp = Path.Combine(
+            Path.GetDirectoryName(fullTo)!,
+            LocalTempNames.ForPlainFile(Path.GetFileName(fullTo)));
         try
         {
             if (!File.Exists(fullFrom))
@@ -178,12 +181,15 @@ public sealed class PlainLocalFileSystem : ILocalFileSystem
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(fullTo)!);
+            // the write's shape: tmp plus rename. A stopped copy then leaves a tmp the sweep
+            // can recognize — never a half file under the canonical name, unindexed and un-TTL'd.
             await using (var source = new FileStream(fullFrom, FileMode.Open, FileAccess.Read, FileShare.Read))
-            await using (var target = new FileStream(fullTo, FileMode.Create, FileAccess.Write, FileShare.None))
+            await using (var target = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous))
             {
                 await source.CopyToAsync(target, ct).ConfigureAwait(false);
             }
 
+            File.Move(tmp, fullTo, overwrite: true); // atomic rename over the target, same as the write
             // evidence as written: the file system stamped the copy's own mtime, the scan will show exactly it
             var info = new FileInfo(fullTo);
             return Result<FileSnapshot, SyncError>.Success(new FileSnapshot(
@@ -191,10 +197,12 @@ public sealed class PlainLocalFileSystem : ILocalFileSystem
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
+            TryDelete(tmp); // the stop button pressed: the half copy dies, the canonical name stays clean
             throw; // same rule as the write: a stopped run is reported by the exception, never as a failure
         }
         catch (Exception ex)
         {
+            TryDelete(tmp);
             return FromException<FileSnapshot>(ex, fullTo);
         }
     }
@@ -299,18 +307,38 @@ public sealed class PlainLocalFileSystem : ILocalFileSystem
         SyncError.Of(ErrorKind.Conflict, $"The target '{path}' already exists.");
 
     /// <summary>
-    /// Maps FS exceptions onto <see cref="ErrorKind"/> categories (expected outcomes go
-    /// through Result, never exceptions). Cancellation never enters here as a category: the
-    /// callers above rethrow it while the token is the run's — it must not come back dressed
-    /// as a retryable failure.
+    /// Maps an FS exception onto the <see cref="ErrorKind"/> category (expected outcomes go
+    /// through Result, never exceptions). Public so the contract suite can pin the categories
+    /// on the shapes a dev bench cannot reproduce naturally: the file that vanished between the
+    /// check and the open, the disk full on each platform's own dialect. Cancellation never
+    /// enters here as a category: the callers above rethrow it while the token is the run's —
+    /// it must not come back dressed as a retryable failure.
     /// </summary>
-    private static Result<TValue, SyncError> FromException<TValue>(Exception ex, string path) => ex switch
+    public static SyncError ErrorFor(Exception ex, string path) => ex switch
     {
-        UnauthorizedAccessException => Result<TValue, SyncError>.Failure(SyncError.Of(ErrorKind.PermissionLost, $"No access to '{path}'.", ex)),
-        IOException io when io.HResult == unchecked((int)0x80070070) => Result<TValue, SyncError>.Failure(SyncError.Of(ErrorKind.StorageFull, $"Storage is full: '{path}'.", io)),
-        IOException io => Result<TValue, SyncError>.Failure(SyncError.Of(ErrorKind.LocalIo, $"I/O error for '{path}'.", io)),
-        _ => Result<TValue, SyncError>.Failure(SyncError.Of(ErrorKind.Unknown, $"Unexpected FS error for '{path}'.", ex)),
+        UnauthorizedAccessException => SyncError.Of(ErrorKind.PermissionLost, $"No access to '{path}'.", ex),
+        // the file torn away between the existence check and the open: the run must see the
+        // absence it can react to (re-plan), not an anonymous Unknown
+        FileNotFoundException => SyncError.Of(ErrorKind.NotFound, $"Entry '{path}' not found.", ex),
+        IOException io when IsStorageFull(io) => SyncError.Of(ErrorKind.StorageFull, $"Storage is full: '{path}'.", io),
+        IOException io => SyncError.Of(ErrorKind.LocalIo, $"I/O error for '{path}'.", io),
+        _ => SyncError.Of(ErrorKind.Unknown, $"Unexpected FS error for '{path}'.", ex),
     };
+
+    /// <summary>
+    /// The full-disk dialects: Windows speaks HRESULT (ERROR_DISK_FULL 112, ERROR_HANDLE_DISK_FULL 39),
+    /// POSIX hands the raw errno ENOSPC (28) in the HResult, and a wrapped translation can lose the
+    /// code and keep only the message. A full disk left anonymous is a LocalIo that retries forever.
+    /// </summary>
+    private static bool IsStorageFull(IOException io) =>
+        (io.HResult & 0xFFFF) is 112 or 39 or 28 // 0x80070070 / 0x80070027 / bare errno 28 (and its 0x8007001C form)
+        || io.Message.Contains("No space left on device", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Failure result from an FS exception via <see cref="ErrorFor"/>.
+    /// </summary>
+    private static Result<TValue, SyncError> FromException<TValue>(Exception ex, string path) =>
+        Result<TValue, SyncError>.Failure(ErrorFor(ex, path));
 
     /// <summary>
     /// Best effort to clean up the tmp file after a failed write.
