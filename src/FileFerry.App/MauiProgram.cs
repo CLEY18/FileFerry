@@ -47,6 +47,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<Services.WelcomeGate>();
         builder.Services.AddSingleton<RemoteStoreFactory>();
         builder.Services.AddSingleton<ILocalFolderPicker, AndroidSafFolderPicker>();
+        builder.Services.AddSingleton<Services.IFolderGrants, AndroidFolderGrants>();
         builder.Services.AddSingleton<INotificationPermission, AndroidNotificationPermission>();
         builder.Services.AddSingleton<IClock, SystemClock>();
         builder.Services.AddSingleton<IHashProvider, Sha256HashProvider>(); // "same content" evidence

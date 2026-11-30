@@ -24,6 +24,7 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
     private readonly INavigationService _navigation;
     private readonly IAppDialogs _dialogs;
     private readonly ISyncScheduler _scheduler;
+    private readonly Services.IFolderGrants _grants;
 
     private string _defaultIntervalText = string.Empty;
     private bool _wifiOnlyDefault;
@@ -39,7 +40,8 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
         ISecretStore secrets,
         INavigationService navigation,
         IAppDialogs dialogs,
-        ISyncScheduler scheduler)
+        ISyncScheduler scheduler,
+        Services.IFolderGrants grants)
     {
         _theme = theme;
         _settings = settings;
@@ -50,6 +52,7 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
         _navigation = navigation;
         _dialogs = dialogs;
         _scheduler = scheduler;
+        _grants = grants;
 
         Themes =
         [
@@ -236,13 +239,20 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
         // while it does
 
         // cancel all pairs' background jobs while the SQLite cascade has not taken them yet
-        foreach (var pair in await _pairs.ListAsync(CancellationToken.None))
+        var dyingPairs = await _pairs.ListAsync(CancellationToken.None);
+        foreach (var pair in dyingPairs)
         {
             await _scheduler.CancelAsync(pair.Id, CancellationToken.None);
         }
 
         await _secrets.RemoveAsync(account.TokenRef, CancellationToken.None);
         await _accounts.DeleteAsync(account.Id, CancellationToken.None);
+
+        // the cascade took every pair; nothing remains that could justify a held folder
+        foreach (var tree in dyingPairs.Select(static p => p.LocalTreeKey).Distinct())
+        {
+            _grants.Release(tree);
+        }
         // The stack resets to the pair list - recreating the Shell wholesale would tear down
         // native views the render thread may still be drawing (a fatal hwui abort). The list
         // finds no account and lands the user on the welcome screen itself.

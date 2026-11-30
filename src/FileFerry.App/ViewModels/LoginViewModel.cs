@@ -93,7 +93,13 @@ public sealed class LoginViewModel : Mvvm.ObservableObject
     /// a surviving poll would still complete the sign-in and navigate to the pair list
     /// from the abandoned screen, and a fresh visit would grow a second live poll beside it.
     /// </summary>
-    public void Detach() => _pollCommand?.Cancel();
+    public void Detach()
+    {
+        _pollCommand?.Cancel();
+        // the challenge (and its live poll token) belongs to a flow in progress: an abandoned
+        // one must not park the secret in memory for the rest of the process
+        _session.Challenge = null;
+    }
 
     /// <summary>
     /// Starts the flow: prepares the WebView and launches background polling. Called once

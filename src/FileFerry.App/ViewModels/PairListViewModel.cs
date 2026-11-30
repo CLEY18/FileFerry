@@ -27,6 +27,7 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
     private bool _isInsecure;
 
     private readonly WelcomeGate _gate;
+    private readonly Services.IFolderGrants _grants;
     private bool _isRefreshing;
     private bool _detached; // hub callbacks must not resurrect the screen they raced (see Detach)
     public PairListViewModel(
@@ -37,7 +38,8 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
         IAppDialogs dialogs,
         ISyncScheduler scheduler,
         SyncStatusService status,
-        WelcomeGate gate)
+        WelcomeGate gate,
+        Services.IFolderGrants grants)
     {
         _pairs = pairs;
         _accounts = accounts;
@@ -47,6 +49,7 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
         _scheduler = scheduler;
         _status = status;
         _gate = gate;
+        _grants = grants;
 
         RefreshCommand = new Mvvm.AsyncRelayCommand(RefreshAsync);
         AddCommand = new Mvvm.AsyncRelayCommand(ct => _navigation.GoAsync(AppShell.PairWizardRoute, ct));
@@ -245,8 +248,17 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
         {
             // confirmed once, done always: leaving the screen afterwards silences dialogs,
             // it cannot leave the pair half-deleted (config gone, jobs alive, or the reverse)
+            var before = await _pairs.ListAsync(CancellationToken.None);
+            var dead = before.FirstOrDefault(p => p.Id == pairId);
             await _scheduler.CancelAsync(pairId, CancellationToken.None); // cancel periodic/one-shot jobs before deleting the config
             await _pairs.DeleteAsync(pairId, CancellationToken.None); // config-only delete; files and the stash are untouched
+            if (dead is not null && !before.Any(p => p.Id != pairId && p.LocalTreeKey == dead.LocalTreeKey))
+            {
+                // the folder access must not outlive every pair that named it; a twin still
+                // pointing at the same tree keeps it alive for the survivor
+                _grants.Release(dead.LocalTreeKey);
+            }
+
             await ReloadAsync(ct);
         }
     }

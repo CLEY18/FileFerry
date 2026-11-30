@@ -42,6 +42,17 @@ public sealed partial class App : Application
         // deleted pairs keep their buffer copies only until the TTL ends — the run purge cannot
         // see them (their pair is gone), so the moment the schema is ready is their collection day
         await services.GetRequiredService<Services.IOrphanedCopySweeper>().SweepAsync(CancellationToken.None);
+        // a persisted folder grant outlives both the pair and the process: access that neither
+        // a live pair nor a still-owed buffer copy vouches for is a folder nobody picked,
+        // and this boot is its collection day (the sweep first: a just-fulfilled copy frees
+        // its tree here, an unripe one keeps it claimed until its TTL ends)
+        var pairStore = services.GetRequiredService<IFolderPairRepository>();
+        var claimed = (await pairStore.ListAsync(CancellationToken.None))
+            .Select(static p => p.LocalTreeKey)
+            .Concat((await services.GetRequiredService<IStashRepository>().ListOrphansAsync(CancellationToken.None))
+                .Select(static e => e.TreeKey))
+            .ToHashSet(StringComparer.Ordinal);
+        services.GetRequiredService<IFolderGrants>().ReleaseUnclaimed(claimed);
         var accounts = await services.GetRequiredService<IAccountRepository>().ListAsync(CancellationToken.None);
         if (accounts.Count == 0 && services.GetRequiredService<Services.WelcomeGate>().TryOpen())
         {
