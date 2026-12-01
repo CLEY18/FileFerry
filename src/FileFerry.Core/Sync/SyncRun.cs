@@ -343,8 +343,31 @@ public sealed class SyncRun
     /// <param name="path">The conflicted file (pair coordinates).</param>
     /// <param name="side">Which version the user chose to keep.</param>
     /// <param name="ct">Cancellation; the journal stays for resume.</param>
-    public async Task<Result<SyncRunReport, SyncError>> ResolveConflictAsync(
-        Guid pairId, RelativePath path, KeepSide side, CancellationToken ct)
+    public Task<Result<SyncRunReport, SyncError>> ResolveConflictAsync(
+        Guid pairId, RelativePath path, KeepSide side, CancellationToken ct) =>
+        RunWithGateAsync(pairId, path, side, null, ct);
+
+    /// <summary>
+    /// One folder-conflict action from the conflicts screen (rename or delete, either side) —
+    /// the same gates as the keep-side resolution: the pair lock, the probe, fresh scans.
+    /// </summary>
+    /// <param name="pairId">The pair carrying the conflict.</param>
+    /// <param name="path">The conflicting path as the note carries it.</param>
+    /// <param name="action">Rename or delete, on the server or on the device.</param>
+    /// <param name="ct">Cancels between steps; applied steps stay journaled.</param>
+    public Task<Result<SyncRunReport, SyncError>> ResolveConflictAsync(
+        Guid pairId, RelativePath path, FolderAction action, CancellationToken ct) =>
+        RunWithGateAsync(pairId, path, null, action, ct);
+
+    /// <summary>
+    /// The resolution doors' shared body: acquire the pair gate or refuse with the one-pair-one-run
+    /// sentence; under the gate, run the pipeline with the plain run's recovery contract — a cut
+    /// journals its applied evidence for the next run's resume, and an escaping bug lands in the
+    /// run-log as a failure, never in the process (the screens call these through async-void
+    /// commands). Exactly one of <paramref name="side"/> and <paramref name="folder"/> is set.
+    /// </summary>
+    private async Task<Result<SyncRunReport, SyncError>> RunWithGateAsync(
+        Guid pairId, RelativePath path, KeepSide? side, FolderAction? folder, CancellationToken ct)
     {
         var gate = _locks.TryAcquire(pairId, ct);
         if (gate is null)
@@ -361,7 +384,7 @@ public sealed class SyncRun
             var events = new List<SyncEvent>();
             try
             {
-                return await ResolvePipelineAsync(runId, pairId, path, side, null, startedAt, events, ct)
+                return await ResolvePipelineAsync(runId, pairId, path, side, folder, startedAt, events, ct)
                     .ConfigureAwait(false);
             }
             catch (OperationCanceledException)
@@ -374,56 +397,8 @@ public sealed class SyncRun
             }
             catch (Exception ex)
             {
-                // the same last resort as a plain run (the doc promises one recovery contract): the
-                // screen invokes this through an async-void command, so an escaping exception would
-                // kill the process instead of reading as a failed resolution.
-                return await FailAsync(runId, pairId, startedAt,
-                    SyncError.Of(ErrorKind.Unknown, $"{ex.GetType().Name}: {ex.Message}", ex),
-                    EventPhrases.FailPipeline, events).ConfigureAwait(false);
-            }
-        }
-    }
-
-    /// <summary>
-    /// One folder-conflict action from the conflicts screen (rename or delete, either side) —
-    /// the same gates as the keep-side resolution: the pair lock, the probe, fresh scans.
-    /// </summary>
-    /// <param name="pairId">The pair carrying the conflict.</param>
-    /// <param name="path">The conflicting path as the note carries it.</param>
-    /// <param name="action">Rename or delete, on the server or on the device.</param>
-    /// <param name="ct">Cancels between steps; applied steps stay journaled.</param>
-    public async Task<Result<SyncRunReport, SyncError>> ResolveConflictAsync(
-        Guid pairId, RelativePath path, FolderAction action, CancellationToken ct)
-    {
-        var gate = _locks.TryAcquire(pairId, ct);
-        if (gate is null)
-        {
-            return Result<SyncRunReport, SyncError>.Failure(SyncError.Of(
-                ErrorKind.Conflict,
-                "The pair already has an active run — one pair, one run — so the resolution was refused."));
-        }
-
-        using (gate)
-        {
-            var runId = Guid.NewGuid();
-            var startedAt = _clock.UtcNow;
-            var events = new List<SyncEvent>();
-            try
-            {
-                return await ResolvePipelineAsync(runId, pairId, path, null, action, startedAt, events, ct)
-                    .ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                events.Add(MakeEvent(EventKind.RunCancelled, SyncEventOutcome.Warning));
-                await SaveRunAsync(runId, pairId, startedAt, SyncRunOutcome.Cancelled, events).ConfigureAwait(false);
-                return Result<SyncRunReport, SyncError>.Success(
-                    new SyncRunReport(runId, SyncRunOutcome.Cancelled, 0, 0, 0, null));
-            }
-            catch (Exception ex)
-            {
-                // last resort, identical to the keep-side door and to the plain run: the resolution
-                // contract is Result + cancellation, everything else is a bug the log must record.
+                // the same last resort as the plain run: the resolution contract is Result plus
+                // cancellation, everything else is a bug the run-log records as a failure
                 return await FailAsync(runId, pairId, startedAt,
                     SyncError.Of(ErrorKind.Unknown, $"{ex.GetType().Name}: {ex.Message}", ex),
                     EventPhrases.FailPipeline, events).ConfigureAwait(false);
