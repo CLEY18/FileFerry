@@ -14,6 +14,18 @@ namespace FileFerry.Core.Sync;
 internal static class EvidenceHatch
 {
     /// <summary>
+    /// Rename-window ceiling: a same-size window wider than this is a coincidence of sizes,
+    /// not a rename shape — proving it could only cost downloads, never yield a move.
+    /// </summary>
+    private const int MaxRenameWindowRows = 50;
+
+    /// <summary>
+    /// Server downloads the rename pass may spend per run. The pass runs exactly once per run
+    /// (the hatch itself is called once per run), so the pass-local counter is the run's budget.
+    /// </summary>
+    private const int MaxRenameHashesPerRun = 100;
+
+    /// <summary>
     /// Add hash evidence to the side snapshots; returns updated lists (inputs are not mutated).
     /// A read/hash failure on a candidate leaves it without evidence (DiffEngine then yields a
     /// conservative KeepBoth conflict — safer than a silent merge).
@@ -90,6 +102,11 @@ internal static class EvidenceHatch
     /// and re-uploading. When the hashes disagree the rename was really an edit, and the patched
     /// evidence only makes future comparisons cheaper. Returns the patched baseline (rows whose
     /// server file was hashed gain its hash; the planner matches on it).
+    /// The pass is bounded twice: a window wider than <see cref="MaxRenameWindowRows"/> is a
+    /// coincidence of sizes rather than a rename shape, and the whole pass stays inside
+    /// <see cref="MaxRenameHashesPerRun"/> server downloads per run — a rename missed for lack of
+    /// budget degrades to the honest add-plus-delete, while an unbounded pass would let a
+    /// degenerate same-size tree turn one scan into a download storm.
     /// </summary>
     private static async Task<Dictionary<RelativePath, FileSnapshot>> HatchRenameShapesAsync(
         ILocalFileSystem local,
@@ -120,15 +137,18 @@ internal static class EvidenceHatch
             return baselinePatch;
         }
 
+        var remoteHashBudget = MaxRenameHashesPerRun;
         foreach (var candidate in localScan)
         {
             ct.ThrowIfCancellationRequested();
             if (candidate.IsDirectory
                 || candidate.ETag is not null || candidate.ContentHash is not null
                 || baselineIdx.ContainsKey(candidate.Path)
-                || !sourcesBySize.TryGetValue(candidate.Size, out var window))
+                || !sourcesBySize.TryGetValue(candidate.Size, out var window)
+                || window.Count > MaxRenameWindowRows)
             {
-                continue; // not a fresh unproven device row inside a rename window
+                continue; // not a fresh unproven device row inside a rename window — and a window
+                          // over the ceiling is a size coincidence, so the candidate plans as an add
             }
 
             var candidateHash = localPatch.TryGetValue(candidate.Path, out var patchedCandidate)
@@ -142,16 +162,27 @@ internal static class EvidenceHatch
             localPatch[candidate.Path] = candidate with { ContentHash = candidateHash };
             foreach (var source in window)
             {
-                var sourceHash = remotePatch.TryGetValue(source.Path, out var patchedSource)
-                    ? patchedSource.ContentHash
-                    : await HashRemoteAsync(remote, hasher, root.Combine(source.Path), ct).ConfigureAwait(false);
-                if (sourceHash is null)
+                if (!remotePatch.TryGetValue(source.Path, out var hashed))
                 {
-                    continue;
+                    if (remoteHashBudget == 0)
+                    {
+                        break; // the run's rename budget is spent: what stays unproven degrades
+                               // to the planner's honest add-plus-delete, never to a stall
+                    }
+
+                    remoteHashBudget--;
+                    var sourceHash = await HashRemoteAsync(remote, hasher, root.Combine(source.Path), ct)
+                        .ConfigureAwait(false);
+                    if (sourceHash is null)
+                    {
+                        continue;
+                    }
+
+                    hashed = remoteIdx[source.Path] with { ContentHash = sourceHash };
+                    remotePatch[source.Path] = hashed;
                 }
 
-                remotePatch[source.Path] = remoteIdx[source.Path] with { ContentHash = sourceHash };
-                baselinePatch[source.Path] = source with { ContentHash = sourceHash };
+                baselinePatch[source.Path] = source with { ContentHash = hashed.ContentHash };
             }
         }
 
