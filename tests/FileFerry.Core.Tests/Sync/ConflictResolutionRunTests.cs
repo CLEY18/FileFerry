@@ -554,6 +554,9 @@ public sealed class ConflictResolutionRunTests
         public Task AppendJournalAsync(Guid pairId, JournalEntry entry, CancellationToken ct) =>
             inner.AppendJournalAsync(pairId, entry, ct);
 
+        public Task AppendJournalBatchAsync(Guid pairId, IReadOnlyList<JournalEntry> entries, CancellationToken ct) =>
+            inner.AppendJournalBatchAsync(pairId, entries, ct);
+
         public Task<IReadOnlyList<JournalEntry>> LoadJournalAsync(Guid pairId, CancellationToken ct) =>
             inner.LoadJournalAsync(pairId, ct);
 
@@ -579,6 +582,9 @@ public sealed class ConflictResolutionRunTests
 
         public Task AppendJournalAsync(Guid pairId, JournalEntry entry, CancellationToken ct) =>
             inner.AppendJournalAsync(pairId, entry, ct);
+
+        public Task AppendJournalBatchAsync(Guid pairId, IReadOnlyList<JournalEntry> entries, CancellationToken ct) =>
+            inner.AppendJournalBatchAsync(pairId, entries, ct);
 
         public Task<IReadOnlyList<JournalEntry>> LoadJournalAsync(Guid pairId, CancellationToken ct) =>
             inner.LoadJournalAsync(pairId, ct);

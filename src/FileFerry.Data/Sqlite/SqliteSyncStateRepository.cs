@@ -87,28 +87,57 @@ public sealed class SqliteSyncStateRepository : ISyncStateRepository
         {
             await using var connection = await _store.OpenAsync(patience).ConfigureAwait(false);
             await using var command = connection.CreateCommand();
-            command.CommandText =
-                """
-                INSERT OR REPLACE INTO sync_journal(pair_id, seq, kind, path, source_path, state, at,
-                                                    after_kind, after_size, after_mtime, after_etag, after_hash)
-                VALUES ($pair, $seq, $kind, $path, $src, $state, $at,
-                        $akind, $asize, $amod, $aetag, $ahash);
-                """;
-            command.Parameters.AddWithValue("$pair", pairId.ToString());
-            command.Parameters.AddWithValue("$seq", entry.Seq);
-            command.Parameters.AddWithValue("$kind", (int)entry.Operation.Kind);
-            command.Parameters.AddWithValue("$path", entry.Operation.Path.ToString());
-            command.Parameters.AddWithValue("$src", (object?)entry.Operation.SourcePath?.ToString() ?? DBNull.Value);
-            command.Parameters.AddWithValue("$state", (int)entry.State);
-            command.Parameters.AddWithValue("$at", WriteTime(entry.At));
-            var after = entry.Operation.After; // evidence of the applied step survives a restart
-            command.Parameters.AddWithValue("$akind", after is null ? DBNull.Value : (int)after.Kind);
-            command.Parameters.AddWithValue("$asize", (object?)after?.Size ?? DBNull.Value);
-            command.Parameters.AddWithValue("$amod", WriteTime(after?.ModifiedAt));
-            command.Parameters.AddWithValue("$aetag", (object?)after?.ETag ?? DBNull.Value);
-            command.Parameters.AddWithValue("$ahash", (object?)after?.ContentHash ?? DBNull.Value);
+            command.CommandText = JournalUpsertSql;
+            BindJournal(command, pairId, entry);
             await command.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
         });
+
+    /// <inheritdoc cref="ISyncStateRepository.AppendJournalBatchAsync"/>
+    public Task AppendJournalBatchAsync(Guid pairId, IReadOnlyList<JournalEntry> entries, CancellationToken ct) =>
+        _store.Writes.RunDurableAsync(async patience =>
+        {
+            // one connection, one transaction, one commit: the plan's thousand Planned stamps
+            // are a single WAL sync, not a thousand stalls before the run's first byte
+            await using var connection = await _store.OpenAsync(patience).ConfigureAwait(false);
+            await using var tx = connection.BeginTransaction();
+            foreach (var entry in entries)
+            {
+                await using var command = connection.CreateCommand();
+                command.Transaction = tx;
+                command.CommandText = JournalUpsertSql;
+                BindJournal(command, pairId, entry);
+                await command.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
+            }
+
+            await tx.CommitAsync(patience).ConfigureAwait(false);
+        });
+
+    /// <summary>The journal row upsert, shared by the single and the batch append.</summary>
+    private const string JournalUpsertSql =
+        """
+        INSERT OR REPLACE INTO sync_journal(pair_id, seq, kind, path, source_path, state, at,
+                                            after_kind, after_size, after_mtime, after_etag, after_hash)
+        VALUES ($pair, $seq, $kind, $path, $src, $state, $at,
+                $akind, $asize, $amod, $aetag, $ahash);
+        """;
+
+    /// <summary>Binds one journal entry onto the upsert command.</summary>
+    private static void BindJournal(Microsoft.Data.Sqlite.SqliteCommand command, Guid pairId, JournalEntry entry)
+    {
+        command.Parameters.AddWithValue("$pair", pairId.ToString());
+        command.Parameters.AddWithValue("$seq", entry.Seq);
+        command.Parameters.AddWithValue("$kind", (int)entry.Operation.Kind);
+        command.Parameters.AddWithValue("$path", entry.Operation.Path.ToString());
+        command.Parameters.AddWithValue("$src", (object?)entry.Operation.SourcePath?.ToString() ?? DBNull.Value);
+        command.Parameters.AddWithValue("$state", (int)entry.State);
+        command.Parameters.AddWithValue("$at", WriteTime(entry.At));
+        var after = entry.Operation.After; // evidence of the applied step survives a restart
+        command.Parameters.AddWithValue("$akind", after is null ? DBNull.Value : (int)after.Kind);
+        command.Parameters.AddWithValue("$asize", (object?)after?.Size ?? DBNull.Value);
+        command.Parameters.AddWithValue("$amod", WriteTime(after?.ModifiedAt));
+        command.Parameters.AddWithValue("$aetag", (object?)after?.ETag ?? DBNull.Value);
+        command.Parameters.AddWithValue("$ahash", (object?)after?.ContentHash ?? DBNull.Value);
+    }
 
     /// <inheritdoc cref="ISyncStateRepository.LoadJournalAsync"/>
     public async Task<IReadOnlyList<JournalEntry>> LoadJournalAsync(Guid pairId, CancellationToken ct)

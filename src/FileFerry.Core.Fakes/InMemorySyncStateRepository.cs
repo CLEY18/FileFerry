@@ -49,6 +49,20 @@ public sealed class InMemorySyncStateRepository : ISyncStateRepository
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc cref="ISyncStateRepository.AppendJournalBatchAsync"/>
+    public Task AppendJournalBatchAsync(Guid pairId, IReadOnlyList<JournalEntry> entries, CancellationToken ct)
+    {
+        lock (_gate)
+        {
+            foreach (var entry in entries)
+            {
+                _journal[(pairId, entry.Seq)] = entry;
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
     /// <inheritdoc cref="ISyncStateRepository.LoadJournalAsync"/>
     public Task<IReadOnlyList<JournalEntry>> LoadJournalAsync(Guid pairId, CancellationToken ct)
     {

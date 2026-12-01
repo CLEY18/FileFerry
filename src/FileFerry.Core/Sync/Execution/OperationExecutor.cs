@@ -101,10 +101,10 @@ public sealed class OperationExecutor
         var entries = new List<JournalEntry>(plan.Count);
         for (var i = 0; i < plan.Count; i++)
         {
-            var entry = new JournalEntry(i + 1, plan[i], JournalState.Planned, context.Now);
-            entries.Add(entry);
-            await _state.AppendJournalAsync(context.Pair.Id, entry, ct).ConfigureAwait(false);
+            entries.Add(new JournalEntry(i + 1, plan[i], JournalState.Planned, context.Now));
         }
+
+        await _state.AppendJournalBatchAsync(context.Pair.Id, entries, ct).ConfigureAwait(false);
 
         return await RunJournalAsync(context, entries, ct).ConfigureAwait(false);
     }

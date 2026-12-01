@@ -65,7 +65,9 @@ public sealed class BaselineUpdater(ISyncStateRepository state, IStashPolicy sta
     }
 
     /// <summary>
-    /// Compute and write the new baseline: one replacement = one transaction of its own,
+    /// Compute and write the new baseline: one replacement = one transaction of its own.
+    /// A projection identical to the stored baseline - the quiet run on a big tree - is skipped:
+    /// the same answer twice does not owe the storage a full rewrite.
     /// </summary>
     /// <param name="pairId">The pair whose baseline row set is replaced.</param>
     /// <param name="applied">The run's applied operations (from <c>ExecutionReport.Applied</c>).</param>
@@ -106,6 +108,12 @@ public sealed class BaselineUpdater(ISyncStateRepository state, IStashPolicy sta
 
         var ordered = new List<FileSnapshot>(projected.Values);
         ordered.Sort(static (a, b) => a.Path.CompareTo(b.Path));
+        if (current.SequenceEqual(ordered))
+        {
+            return; // LoadBaseline returns the same path order the replacement writes: equality here
+                    // means the stored rows already say exactly what this run would say
+        }
+
         await state.ReplaceBaselineAsync(pairId, ordered, ct).ConfigureAwait(false);
     }
 

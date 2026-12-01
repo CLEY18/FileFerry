@@ -35,6 +35,15 @@ public interface ISyncStateRepository
     Task AppendJournalAsync(Guid pairId, JournalEntry entry, CancellationToken ct);
 
     /// <summary>
+    /// Append the whole plan of a run as one write: stamping a thousand-entry plan must cost
+    /// one transaction, not a thousand storage syncs before the first operation moves a byte.
+    /// </summary>
+    /// <param name="pairId">Pair whose journal receives the rows.</param>
+    /// <param name="entries">Journal records to stamp; the executor assigns Seq and Planned.</param>
+    /// <param name="ct">Cannot revoke these records: the same patience as <see cref="AppendJournalAsync"/>.</param>
+    Task AppendJournalBatchAsync(Guid pairId, IReadOnlyList<JournalEntry> entries, CancellationToken ct);
+
+    /// <summary>
     /// All live write-ahead-journal records of the pair in Seq order (resume contract): the executor
     /// skips <see cref="JournalState.Applied"/> and repeats Planned/Failed — handlers are idempotent.
     /// </summary>
