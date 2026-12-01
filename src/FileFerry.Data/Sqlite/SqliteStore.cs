@@ -16,19 +16,29 @@ public sealed class SqliteStore : IAsyncDisposable
     private volatile bool _migrated;
 
     /// <summary>
+    /// How long a connection waits on a writer before giving up. Writers are serialized by
+    /// <see cref="Writes"/> inside the process, so any wait this absorbs is contention the
+    /// queue cannot see (another process); waiting briefly and healing beats an anonymous busy error.
+    /// </summary>
+    private static readonly TimeSpan WriteBusyWait = TimeSpan.FromSeconds(5);
+
+    /// <summary>
     /// The database's single writer (single-writer); lives for the whole
     /// lifetime of the store.
     /// </summary>
     public WriteQueue Writes { get; } = new();
 
     /// <summary>
-    /// Create the store for a.db file; ":memory:" works for tests, but with the shared
-    /// cache it then behaves as one pooled file shared by all connections.
+    /// Create the store for a.db file. Every connection sees the same file; WAL lets readers
+    /// walk past the single writer. No shared cache: inside one process it reintroduces the
+    /// table-level locks WAL removed — a read caught by another connection's uncommitted write
+    /// answers SQLITE_LOCKED (measured: a thirty-second stall, then the error), which is exactly
+    /// the screen-reload-during-purge scenario this store cannot refuse.
     /// </summary>
     public SqliteStore(string databasePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
-        var builder = new SqliteConnectionStringBuilder { DataSource = databasePath, Cache = SqliteCacheMode.Shared };
+        var builder = new SqliteConnectionStringBuilder { DataSource = databasePath };
         _connectionString = builder.ToString();
     }
 
@@ -44,7 +54,7 @@ public sealed class SqliteStore : IAsyncDisposable
             await connection.OpenAsync(ct).ConfigureAwait(false);
             await using (var pragma = connection.CreateCommand())
             {
-                pragma.CommandText = "PRAGMA foreign_keys=ON;";
+                pragma.CommandText = $"PRAGMA foreign_keys=ON; PRAGMA busy_timeout={(int)WriteBusyWait.TotalMilliseconds};";
                 await pragma.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             }
         }
