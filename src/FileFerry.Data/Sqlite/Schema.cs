@@ -134,6 +134,17 @@ internal static class Schema
 
         ALTER TABLE stash_meta_v5 RENAME TO stash_meta;
         """,
+
+        // v6 — two indexes over the reads that repeat every resume: the recent-runs list filters
+        // sync_log by pair and orders by started_at, the orphan sweep sorts stash_meta by
+        // created_at across every tree. Millimeters today, free to keep forever.
+        // Statement rule for every migration below: the splitter cuts on ';', so no literal in a
+        // migration may carry a semicolon.
+        """
+        CREATE INDEX IF NOT EXISTS idx_sync_log_pair ON sync_log(pair_id, started_at);
+
+        CREATE INDEX IF NOT EXISTS idx_stash_meta_created ON stash_meta(created_at);
+        """,
     ];
 
     /// <summary>

@@ -166,7 +166,8 @@ public sealed class SqliteStore : IAsyncDisposable
 
     /// <summary>
     /// Split a migration into single statements (SQLite does not reliably execute several
-    /// statements in one CommandText).
+    /// statements in one CommandText). The split is deliberately naive: a migration literal must
+    /// never contain a semicolon, and every migration here follows that rule.
     /// </summary>
     private static IEnumerable<string> SplitStatements(string migration) =>
         migration.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

@@ -25,11 +25,6 @@ public enum ChangeKind
     Deleted,
 
     /// <summary>
-    /// Rename/move: a delete+add pair with identical evidence.
-    /// </summary>
-    Moved,
-
-    /// <summary>
     /// Both sides changed incompatibly — input for the conflict strategy.
     /// </summary>
     Both,
@@ -43,21 +38,19 @@ public enum ChangeKind
 
 /// <summary>
 /// One recorded entry change for the planner. Snapshots hold "before/after";
-/// <see cref="OldPath"/> is populated only for <see cref="ChangeKind.Moved"/>.
+/// renames never appear here — the planner derives moves from delete+add pairs itself.
 /// </summary>
 /// <param name="Kind">Change class against the baseline; drives the planner's branching.</param>
 /// <param name="Path">"After" path (for Deleted — the path that disappeared).</param>
 /// <param name="Base">Baseline snapshot (<see langword="null"/> if the entry wasn't there).</param>
 /// <param name="Local">Current local snapshot (<see langword="null"/> — absent locally).</param>
 /// <param name="Remote">Current remote snapshot (<see langword="null"/> — absent on the server).</param>
-/// <param name="OldPath">Previous path for Moved candidates.</param>
 public sealed record Change(
     ChangeKind Kind,
     RelativePath Path,
     FileSnapshot? Base = null,
     FileSnapshot? Local = null,
-    FileSnapshot? Remote = null,
-    RelativePath? OldPath = null)
+    FileSnapshot? Remote = null)
 {
     /// <summary>
     /// Whether evidence of change exists on both sides at once (conflict candidate).

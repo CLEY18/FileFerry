@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.IO;
+using System.Xml;
 using System.Xml.Linq;
 using FileFerry.Core.Domain;
 using FileFerry.Core.Domain.Paths;
@@ -25,7 +27,11 @@ public static class MultistatusParser
         XDocument doc;
         try
         {
-            doc = XDocument.Parse(xml);
+            // the answer is untrusted input: a DOCTYPE buys nothing a PROPFIND needs and would let
+            // nested entities expand a few kilobytes of body into gigabytes of tree - refuse it whole
+            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+            using var xmlReader = XmlReader.Create(new StringReader(xml), settings);
+            doc = XDocument.Load(xmlReader);
         }
         catch (Exception ex) when (ex is System.Xml.XmlException or FormatException)
         {

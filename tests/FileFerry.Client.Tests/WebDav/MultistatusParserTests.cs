@@ -230,4 +230,25 @@ public sealed class MultistatusParserTests
         Assert.True(parsed.IsSuccess);
         Assert.Equal(RemotePath.Root, parsed.Value.Single().Path);
     }
+
+    /// <summary>
+    /// A server answer is untrusted input, and a PROPFIND body carrying a DOCTYPE is the XML
+    /// denial-of-service shape (entity expansion eating memory). .NET's parser refuses every DTD
+    /// by default; this test pins that the refusal survives as an honest failure result - not a
+    /// crash, not an entry list built from the expanded entities.
+    /// </summary>
+    [Fact]
+    public void Parse_DtdDoctype_IsRefusedAsInvalidXml()
+    {
+        var billionLaughs = """
+            <?xml version="1.0"?>
+            <!DOCTYPE d [ <!ENTITY a "&a;&a;&a;&a;"> ]>
+            <d:multistatus xmlns:d="DAV:"><d:response><d:href>/x</d:href></d:response></d:multistatus>
+            """;
+
+        var parsed = MultistatusParser.Parse(billionLaughs, Prefix);
+
+        Assert.True(parsed.IsFailure);
+        Assert.Contains("not valid XML", parsed.Error.Message, StringComparison.Ordinal);
+    }
 }

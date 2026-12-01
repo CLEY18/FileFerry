@@ -236,9 +236,6 @@ public sealed class OperationExecutor
         _state.AppendJournalAsync(pairId, entry with { State = state }, ct);
 
     /// <summary>
-    /// A copy into the stash root makes the source's later deletion legitimate.
-    /// </summary>
-    /// <summary>
     /// The real evidence the journal holds per path: writes and copies record the side's actual
     /// moment, a move carries it to the target, a delete forgets the path — so a later step on the
     /// same path is never judged against a time the side never carried.
@@ -271,6 +268,9 @@ public sealed class OperationExecutor
         }
     }
 
+    /// <summary>
+    /// A copy into the stash root makes the source's later deletion legitimate.
+    /// </summary>
     private void TrackStashSource(SyncOperation op, HashSet<RelativePath> stashSources)
     {
         if (op.SourcePath is { } source

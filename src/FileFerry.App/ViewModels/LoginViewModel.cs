@@ -167,6 +167,16 @@ public sealed class LoginViewModel : Mvvm.ObservableObject
         var account = new Account(Guid.NewGuid(), credentials.ServerBaseUrl.ToString(), credentials.LoginName, string.Empty);
         var tokenRef = $"account/{account.Id:N}/token";
         await _secrets.SetAsync(tokenRef, credentials.AppPassword, ct);
-        await _accounts.SaveAsync(account with { TokenRef = tokenRef }, ct);
+        try
+        {
+            await _accounts.SaveAsync(account with { TokenRef = tokenRef }, ct);
+        }
+        catch
+        {
+            // the account row is the owner of the reference: without it nothing will ever read
+            // this secret again, so the half-saved login must not leave a token without an owner
+            await _secrets.RemoveAsync(tokenRef, CancellationToken.None);
+            throw;
+        }
     }
 }

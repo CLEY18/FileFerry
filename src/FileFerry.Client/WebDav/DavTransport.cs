@@ -157,6 +157,10 @@ internal sealed class DavTransport
             HttpStatusCode.NotFound => ErrorKind.NotFound,
             HttpStatusCode.Conflict => ErrorKind.Conflict,
             HttpStatusCode.PreconditionFailed => ErrorKind.Conflict,
+            // 423: someone holds a lock on this resource (Nextcloud file_lock); 424: this action
+            // died because the step it depended on was blocked. Both are "the sides disagree with
+            // a third party right now" - a Conflict the run can surface, not an Unknown dead end.
+            HttpStatusCode.Locked or HttpStatusCode.FailedDependency => ErrorKind.Conflict,
             HttpStatusCode.InsufficientStorage => ErrorKind.StorageFull,
             HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests => ErrorKind.Network,
             >= HttpStatusCode.InternalServerError => ErrorKind.Network,

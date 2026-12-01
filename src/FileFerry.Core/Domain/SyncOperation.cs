@@ -66,7 +66,7 @@ public enum OperationKind
 /// execution changes only the journal.
 /// </summary>
 /// <param name="Kind">Atomic action type; selects the executor's handler.</param>
-/// <param name="Path">Target "after" path (for Moved — the new path; for uploads — the local target).</param>
+/// <param name="Path">Target "after" path (for moves — the new path; for uploads — the local target).</param>
 /// <param name="SourcePath">Source: for Move — where; for Upload/Download — the path on the opposite side
 /// when it differs from <paramref name="Path"/> (conflict copy, stash); otherwise <see langword="null"/>.</param>
 /// <param name="After">State snapshot the operation should end with (for the baseline update).</param>
