@@ -55,10 +55,11 @@ public sealed class SyncWorker : Worker
             // scheduler/UI stop — the run journal is already consistent, no retry needed
             return ListenableWorker.Result.InvokeSuccess()!;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             // the last resort outside the run itself (the pipeline journals its own crashes):
             // a plain failure stops the job — a crash would hand WorkManager a crash-retry loop
+            Android.Util.Log.WriteLine(Android.Util.LogPriority.Warn, "FileFerry", "sync job failed outside the run: " + ex);
             return ListenableWorker.Result.InvokeFailure()!;
         }
     }
@@ -186,9 +187,11 @@ public sealed class SyncWorker : Worker
             SyncForeground.RegisterOwner(pairId);
             return true;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // the run stays valid in the background even without FGS — the notification is only honesty with the user
+            // the run stays valid in the background even without FGS — the notification is only
+            // honesty with the user; the WARN is the witness if the platform ever strips the type
+            Android.Util.Log.WriteLine(Android.Util.LogPriority.Warn, "FileFerry", "foreground notification failed, run continues: " + ex);
             return false;
         }
     }

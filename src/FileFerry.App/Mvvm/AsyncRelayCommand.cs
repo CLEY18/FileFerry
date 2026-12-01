@@ -17,11 +17,12 @@ public sealed class AsyncRelayCommand : ICommand
     private CancellationTokenSource? _cts;
 
     /// <summary>
-    /// Sink for what escapes a command. Writes to the error stream, which the platform logger
-    /// shows; the app host may point it at a richer log without the wrapper knowing.
+    /// Records what escaped a command into the platform log under the app's stable tag.
+    /// The error stream was the old sink: on Android it reaches logcat only inconsistently,
+    /// so a screen failure could vanish exactly when it most needed a witness.
     /// </summary>
-    internal static Action<Exception> Report { get; set; } =
-        static ex => Console.Error.WriteLine($"A screen command failed: {ex}");
+    private static void Report(Exception exception) =>
+        Android.Util.Log.Error("FileFerry", $"A screen command failed: {exception}");
 
     /// <summary>
     /// Creates the command without a parameter (the screen's primary action).
