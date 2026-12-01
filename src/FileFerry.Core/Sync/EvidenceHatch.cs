@@ -8,8 +8,7 @@ namespace FileFerry.Core.Sync;
 /// Evidence hatch: before DiffEngine, backfills <see cref="FileSnapshot.ContentHash"/> wherever the
 /// "same content?" decision hangs on bare size: a file on both sides with equal size but no strong
 /// evidence — or a legacy baseline row without ETag/hash. Only a narrow candidate set is hashed
-/// (both sides, same size), never the whole tree. Evidence already proven earlier is reused 
-/// the baseline — repeat runs don't re-hash. Determinism is intact: this is IO through
+/// (both sides, same size), never the whole tree. Determinism is intact: this is IO through
 /// ports, with no hidden state.
 /// </summary>
 internal static class EvidenceHatch
@@ -62,9 +61,8 @@ internal static class EvidenceHatch
                 continue;
             }
 
-            var localHash = ReusableHash(b, l) ?? await HashLocalAsync(local, hasher, l.Path, ct).ConfigureAwait(false);
-            var remoteHash = ReusableHash(b, r)
-                ?? r.ContentHash
+            var localHash = await HashLocalAsync(local, hasher, l.Path, ct).ConfigureAwait(false);
+            var remoteHash = r.ContentHash
                 ?? await HashRemoteAsync(remote, hasher, root.Combine(l.Path), ct).ConfigureAwait(false);
 
             if (localHash is null || remoteHash is null)
@@ -159,12 +157,6 @@ internal static class EvidenceHatch
 
         return baselinePatch;
     }
-
-    /// <summary>
-    /// Cache from the baseline: a row with a hash whose content weakly matches the side — same evidence.
-    /// </summary>
-    private static string? ReusableHash(FileSnapshot? baselineSide, FileSnapshot side) =>
-        baselineSide is { ContentHash: { } hash } && baselineSide.SameContentAs(side) ? hash : null;
 
     private static async Task<string?> HashLocalAsync(
         ILocalFileSystem local, IHashProvider hasher, RelativePath path, CancellationToken ct)
