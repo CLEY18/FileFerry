@@ -117,16 +117,23 @@ internal sealed class DavTransport
         Func<bool>? beforeRetry = null,
         bool assemblyMayOutrunTheWindow = false)
     {
-        // the verb for the failure sentence is taken once, from a factory call made for exactly
-        // that purpose - the catch must not rebuild a request just to ask it its own name
-        var verb = requestFactory().Method;
+        // the verb for the failure sentence rides along with the first real request - building
+        // a throwaway request just to ask its own name was a second StreamContent over the body
+        HttpMethod? verb = null;
+        HttpRequestMessage Build()
+        {
+            var built = requestFactory();
+            verb ??= built.Method;
+            return built;
+        }
+
         try
         {
-            var response = await SendOnceAsync(requestFactory, completion, ct, assemblyMayOutrunTheWindow).ConfigureAwait(false);
+            var response = await SendOnceAsync(Build, completion, ct, assemblyMayOutrunTheWindow).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.Unauthorized && (beforeRetry is null || beforeRetry()))
             {
                 response.Dispose();
-                response = await SendOnceAsync(requestFactory, completion, ct, assemblyMayOutrunTheWindow).ConfigureAwait(false);
+                response = await SendOnceAsync(Build, completion, ct, assemblyMayOutrunTheWindow).ConfigureAwait(false);
             }
 
             return Result<HttpResponseMessage, SyncError>.Success(response);
@@ -139,7 +146,7 @@ internal sealed class DavTransport
         catch (Exception exc) when (IsNetworkFailure(exc, ct))
         {
             return Result<HttpResponseMessage, SyncError>.Failure(
-                SyncError.Of(ErrorKind.Network, $"{verb} request never reached the server: {exc.Message}", exc));
+                SyncError.Of(ErrorKind.Network, $"{verb?.Method ?? "Request"} request never reached the server: {exc.Message}", exc));
         }
     }
 

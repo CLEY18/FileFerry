@@ -56,6 +56,12 @@ public sealed class FakeDavServer : IDisposable
     public int? FailChunkPutAt { get; set; }
 
     /// <summary>
+    /// If set — the next PUT to the files collection answers with this status and stores
+    /// nothing; the flag clears itself, because the one-shot rejection exists to exercise a retry.
+    /// </summary>
+    public HttpStatusCode? FailNextPut { get; set; }
+
+    /// <summary>
     /// If set — a DELETE of a transaction directory answers with this status and the leftovers
     /// stay on the server: the site is NOT wiped, and an uploader that proceeds anyway would
     /// write its chunks over the remnants of the dead transaction.
@@ -463,6 +469,13 @@ public sealed class FakeDavServer : IDisposable
         using var body = new MemoryStream();
         await request.InputStream.CopyToAsync(body).ConfigureAwait(false);
         body.Position = 0;
+
+        if (FailNextPut is { } refusal)
+        {
+            FailNextPut = null; // one-shot: the refusal that was asked for makes room for the retry
+            await RespondAsync(response, refusal).ConfigureAwait(false);
+            return true;
+        }
 
         var written = await _store.WriteAsync(path, body, CancellationToken.None).ConfigureAwait(false);
         if (written.IsFailure)

@@ -241,7 +241,8 @@ public sealed class WebDavRemoteStore : IWritableRemoteStore
             {
                 var request = new HttpRequestMessage(HttpMethod.Put, _transport.UrlFor(file))
                 {
-                    Content = new StreamContent(content),
+                    // the retry must find this stream alive after the request above it was disposed
+                    Content = new StreamContent(new NonClosingStream(content)),
                 };
                 if (size is not null)
                 {
