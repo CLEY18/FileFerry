@@ -24,6 +24,7 @@ public sealed class LogViewModel : Mvvm.ObservableObject
     private readonly IAppDialogs _dialogs;
     private IReadOnlyList<LogRow> _allRows = [];
     private bool _isEmpty = true;
+    private bool _detached; // the departure the journal must read: the rows stay read, the screen's voice goes
 
     public LogViewModel(IFolderPairRepository pairs, ISyncStateRepository state, IAppDialogs dialogs)
     {
@@ -74,10 +75,18 @@ public sealed class LogViewModel : Mvvm.ObservableObject
     }
 
     /// <summary>
+    /// Silences the departed screen (page.OnDisappearing): the journal owes no alert to a
+    /// screen the user has already left.
+    /// </summary>
+    public void Detach() => _detached = true;
+
+    /// <summary>
     /// Load: the 10 latest runs per pair, events descending by time, capped at 200 rows.
+    /// Attach point: an appearing screen is alive again.
     /// </summary>
     public async Task LoadAsync(CancellationToken ct)
     {
+        _detached = false;
         try
         {
             var pairs = await _pairs.ListAsync(ct);
@@ -98,6 +107,11 @@ public sealed class LogViewModel : Mvvm.ObservableObject
         catch (Exception ex)
         {
             // a reload that fails silently leaves the journal on stale rows with no trace
+            if (_detached)
+            {
+                return; // the alert of a departed journal is a stranger's alert
+            }
+
             await _dialogs.ShowAlertAsync(
                 AppStrings.ScreenLoadFailedTitle,
                 string.Format(AppStrings.ScreenLoadFailedBody, ex.Message),

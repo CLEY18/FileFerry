@@ -28,6 +28,7 @@ public sealed class StashViewModel : Mvvm.ObservableObject
     private Guid _pairId;
     private bool _isEmpty = true;
     private bool _isBusy;
+    private bool _detached; // the departure the restore must read: work stays, the screen's voice goes
 
     public StashViewModel(
         IStashRepository stash,
@@ -91,7 +92,11 @@ public sealed class StashViewModel : Mvvm.ObservableObject
     /// The screen is gone (page.OnDisappearing): a restore in flight dies with it — its
     /// confirmation must not block another screen and its result notice has no addressee anymore.
     /// </summary>
-    public void Detach() => RestoreCommand.Cancel();
+    public void Detach()
+    {
+        _detached = true;
+        RestoreCommand.Cancel();
+    }
 
     /// <summary>
     /// Loads the pair's stash indexes and computes TTL arithmetic as of <c>now</c>.
@@ -100,6 +105,7 @@ public sealed class StashViewModel : Mvvm.ObservableObject
     public async Task LoadAsync(Guid pairId, CancellationToken ct)
     {
         _pairId = pairId;
+        _detached = false; // this is the attach point: an appearing screen is alive again
         try
         {
             var entries = await _stash.ListAsync(pairId, ct);
@@ -142,6 +148,11 @@ public sealed class StashViewModel : Mvvm.ObservableObject
         catch (Exception ex)
         {
             // a reload that fails silently leaves the buffer list on stale rows with no trace
+            if (_detached)
+            {
+                return; // the alert of a departed buffer is a stranger's alert
+            }
+
             await _dialogs.ShowAlertAsync(
                 AppStrings.ScreenLoadFailedTitle,
                 string.Format(AppStrings.ScreenLoadFailedBody, ex.Message),

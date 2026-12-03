@@ -34,5 +34,6 @@ public sealed partial class LogPage : ContentPage
     {
         base.OnDisappearing();
         _loadCts?.Cancel(); // a closed screen must not keep reading the journal for nobody
+        _viewModel.Detach(); // and owes no alert to a screen the user has left
     }
 }
