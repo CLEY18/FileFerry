@@ -16,7 +16,7 @@
         Spacing="{x:Static tok:DesignTokens.Space16}"
         HorizontalOptions="Center"
         VerticalOptions="Center"
-        MaximumWidthRequest="480">
+        MaximumWidthRequest="{x:Static tok:DesignTokens.NarrowMaxWidth}">
         <Label
             Text="{x:Static res:AppStrings.WelcomeTitle}"
             Style="{StaticResource Heading20}"
@@ -59,18 +59,13 @@
             IsRunning="{Binding IsBusy}"
             IsVisible="{Binding IsBusy}"
             HorizontalOptions="Center" />
-        <!-- the help row is a 48 dp touch box; the caption is its content, not the target-->
-        <Grid
-            MinimumHeightRequest="{x:Static tok:DesignTokens.TouchTargetAndroid}"
-            HorizontalOptions="Center">
-            <Grid.GestureRecognizers>
-                <TapGestureRecognizer Command="{Binding HelpCommand}" />
-            </Grid.GestureRecognizers>
-            <Label
-                Text="{x:Static res:AppStrings.HelpTitle}"
-                Style="{StaticResource Caption13}"
-                VerticalOptions="Center"
-                HorizontalOptions="Center" />
-        </Grid>
+        <!-- the help target is the app's own link pattern (TextButton): the control carries
+             the tap, the label and the accessibility semantics - a Grid with a gesture
+             recognizer carries none of them, and AGENTS asks interactive things to be named -->
+        <Button
+            Text="{x:Static res:AppStrings.HelpTitle}"
+            Style="{StaticResource TextButton}"
+            Command="{Binding HelpCommand}"
+            HorizontalOptions="Center" />
     </VerticalStackLayout>
 </ContentPage>

@@ -22,7 +22,7 @@
         <DataTemplate>
             <Grid
                 x:DataType="ShellItem"
-                Padding="16,12"
+                Padding="{x:Static tok:DesignTokens.FlyoutItemPadding}"
                 ColumnDefinitions="24,*"
                 ColumnSpacing="{x:Static tok:DesignTokens.Space12}">
                 <VisualStateManager.VisualStateGroups>
@@ -61,7 +61,7 @@
                 x:DataType="Shell"
                 BackgroundColor="{DynamicResource Primary}"
                 HeightRequest="80"
-                Padding="16,16">
+                Padding="{x:Static tok:DesignTokens.ScreenPadding}">
                 <HorizontalStackLayout
                     Spacing="{x:Static tok:DesignTokens.Space12}"
                     VerticalOptions="Center">

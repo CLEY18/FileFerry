@@ -54,7 +54,12 @@ public sealed class SqliteStore : IAsyncDisposable
             await connection.OpenAsync(ct).ConfigureAwait(false);
             await using (var pragma = connection.CreateCommand())
             {
-                pragma.CommandText = $"PRAGMA foreign_keys=ON; PRAGMA busy_timeout={(int)WriteBusyWait.TotalMilliseconds};";
+                // one statement per command: the migration splitter below refuses to trust a
+                // multi-statement CommandText, and the handshake has no reason to hold a
+                // line the migrations cannot
+                pragma.CommandText = "PRAGMA foreign_keys=ON;";
+                await pragma.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                pragma.CommandText = $"PRAGMA busy_timeout={(int)WriteBusyWait.TotalMilliseconds};";
                 await pragma.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             }
         }
@@ -86,6 +91,15 @@ public sealed class SqliteStore : IAsyncDisposable
         {
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync(ct).ConfigureAwait(false);
+
+            // the writer handshake's patience, granted to the migration connection too: a schema
+            // pass that meets a live lock waits it out like every other write here - an instant
+            // SQLITE_BUSY on a cold start reads as a broken install instead of a queue
+            await using (var wait = connection.CreateCommand())
+            {
+                wait.CommandText = $"PRAGMA busy_timeout={(int)WriteBusyWait.TotalMilliseconds};";
+                await wait.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
 
             await using (var wal = connection.CreateCommand())
             {

@@ -8,7 +8,7 @@
     xmlns:tok="clr-namespace:FileFerry.App"
     xmlns:vm="clr-namespace:FileFerry.App.ViewModels"
     xmlns:views="clr-namespace:FileFerry.App.Views"
-    Padding="2"
+    Padding="{x:Static tok:DesignTokens.SegmentInset}"
     BackgroundColor="Transparent"
     Stroke="{DynamicResource Border}"
     StrokeThickness="1">

@@ -5,7 +5,7 @@ namespace FileFerry.Core.Domain.Paths;
 /// The constructor is private — instances come only from <see cref="Parse"/>/combinators,
 /// so invalid states (<c>..</c>, <c>//</c>, NFD duplicates, empty segments) are impossible
 /// (parse-don't-validate). Equality is ordinal and case-sensitive; for "possibly the same
-/// file" matching there is <see cref="Key"/>.
+/// file" matching there is <see cref="EqualsIgnoreCase"/>.
 /// </summary>
 public sealed record RelativePath : IComparable<RelativePath>
 {
@@ -88,11 +88,6 @@ public sealed record RelativePath : IComparable<RelativePath>
     /// Segment count; root is 0. Used for topological ordering of operations.
     /// </summary>
     public int Depth => IsEmpty ? 0 : 1 + _value.Count(static c => c == PathText.Separator);
-
-    /// <summary>
-    /// Key for case-insensitive matching (case-collision detection).
-    /// </summary>
-    public string Key => _value.ToLowerInvariant();
 
     /// <summary>
     /// Path + child relative path (normalized together; <c>..</c> in the child throws).

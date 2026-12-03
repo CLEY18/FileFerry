@@ -127,19 +127,13 @@ public sealed class LogViewModel : Mvvm.ObservableObject
 
     /// <summary>
     /// Projects an event onto a row: the pair gives the name, <see cref="JournalPhrases"/>
-    /// renders the phrase, the outcome maps to a color token.
+    /// renders the phrase, the outcome maps through the one shared color map.
     /// </summary>
     private static LogRow Row(FolderPair pair, SyncEvent e) =>
         new(e.At.ToLocalTime().ToString("HH:mm"),
             string.IsNullOrWhiteSpace(pair.DisplayName) ? pair.RemoteRootPath : pair.DisplayName,
             JournalPhrases.Render(e),
-            e.Outcome switch
-            {
-                SyncEventOutcome.Warning => "StatusWarning",
-                SyncEventOutcome.Error => "StatusError",
-                SyncEventOutcome.Success => "PrimaryText",
-                _ => "TextSecondary",
-            })
+            JournalEventRow.ColorTokenFor(e.Outcome))
         { Conflict = ConflictEvents.IsConflictRow(e) };
 
     /// <summary>

@@ -57,14 +57,13 @@ public sealed class RelativePathTests
         Assert.Equal(RelativePath.Parse(left), RelativePath.Parse(right));
 
     [Fact]
-    public void Equality_IsCaseSensitive_ButKeyIsNot()
+    public void Equality_IsCaseSensitive_ButIgnoreCaseMatches()
     {
         var upper = RelativePath.Parse("Docs/Readme.md");
         var lower = RelativePath.Parse("docs/readme.MD");
 
         Assert.NotEqual(upper, lower);                       // "A" and "a" are different files
         Assert.True(upper.EqualsIgnoreCase(lower));          // case-collision signal
-        Assert.Equal(upper.Key, lower.Key);
     }
 
     [Theory]

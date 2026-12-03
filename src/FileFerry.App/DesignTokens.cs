@@ -75,6 +75,23 @@ public static class DesignTokens
     /// </summary>
     public const double ContentMaxWidth = 640;
 
+    /// <summary>
+    /// Reading-width cap of the single-focus screens (welcome): one field and one action -
+    /// deliberately narrower than the content cap, and a token so the number is named.
+    /// </summary>
+    public const double NarrowMaxWidth = 480;
+
+    /// <summary>
+    /// The inset a bordered segmented control keeps between its stroke and its cells.
+    /// </summary>
+    public const double SegmentInset = 2;
+
+    /// <summary>
+    /// The flyout row's frame: screen gutters horizontally, list rhythm vertically -
+    /// a composite the single-double tokens cannot spell.
+    /// </summary>
+    public static Microsoft.Maui.Thickness FlyoutItemPadding { get; } = new(Space16, Space12);
+
     public const double InputHeight = 48;
 
     public const double RadiusChip = 4;

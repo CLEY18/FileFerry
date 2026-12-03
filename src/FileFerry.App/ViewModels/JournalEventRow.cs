@@ -13,16 +13,20 @@ namespace FileFerry.App.ViewModels;
 public sealed record JournalEventRow(string Time, string Text, string ColorToken)
 {
     /// <summary>
-    /// Projection from a domain event (phrase rendered in the UI language);
-    /// Warning/Error map to the status tokens.
+    /// Projection from a domain event (phrase rendered in the UI language).
     /// </summary>
     public static JournalEventRow From(SyncEvent e) =>
-        new(e.At.ToLocalTime().ToString("HH:mm"),
-            JournalPhrases.Render(e),
-            e.Outcome switch
-            {
-                SyncEventOutcome.Warning => "StatusWarning",
-                SyncEventOutcome.Error => "StatusError",
-                _ => "TextSecondary",
-            });
+        new(e.At.ToLocalTime().ToString("HH:mm"), JournalPhrases.Render(e), ColorTokenFor(e.Outcome));
+
+    /// <summary>
+    /// The one map from a domain outcome to a text color token, shared by every journal
+    /// surface (pair details and the global log): one event must not shine two different
+    /// greens depending on which screen happens to render it.
+    /// </summary>
+    public static string ColorTokenFor(SyncEventOutcome outcome) => outcome switch
+    {
+        SyncEventOutcome.Warning => "StatusWarning",
+        SyncEventOutcome.Error => "StatusError",
+        _ => "TextSecondary",
+    };
 }

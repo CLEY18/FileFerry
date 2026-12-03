@@ -102,11 +102,6 @@ public sealed record RemotePath : IComparable<RemotePath>
     public int Depth => IsRoot ? 0 : 1 + _value.Count(static c => c == PathText.Separator);
 
     /// <summary>
-    /// Key for case-insensitive matching on the remote side.
-    /// </summary>
-    public string Key => _value.ToLowerInvariant();
-
-    /// <summary>
     /// Path + child path (percent-escapes in the child are decoded).
     /// </summary>
     public RemotePath Combine(string child) => Parse(_value + "/" + child);
