@@ -17,6 +17,9 @@ public enum PairEditResult
 
     /// <summary>The configuration vanished under the edit (deleted elsewhere): nothing was written.</summary>
     Missing,
+
+    /// <summary>Another pair already claims the picked tree (one local tree is one pair's): nothing was touched.</summary>
+    Taken,
 }
 
 /// <summary>
@@ -83,10 +86,19 @@ public sealed class PairEditor(
 
         using (gate)
         {
-            var pair = (await pairs.ListAsync(CancellationToken.None)).FirstOrDefault(p => p.Id == pairId);
+            var stored = await pairs.ListAsync(CancellationToken.None);
+            var pair = stored.FirstOrDefault(p => p.Id == pairId);
             if (pair is null)
             {
                 return PairEditResult.Missing; // deleted while the picker was open - no ghost resurrection
+            }
+
+            // the same cardinality rule the wizard door keeps: a rebind may not park a second
+            // pair onto another pair's tree (the pair's own tree is its own - the VM already
+            // answered "same folder" before calling here)
+            if (PairTreePolicy.TreeTaken(stored, newTreeKey, pairId))
+            {
+                return PairEditResult.Taken;
             }
 
             // cancel the schedule before wiping: a periodic run must not walk into the half-changed state;
@@ -105,9 +117,8 @@ public sealed class PairEditor(
             }
 
             // the old folder's retained access lost its last witness here (unless a twin pair
-            // still names it): the rebind takes the old grant with it
-            if (!(await pairs.ListAsync(CancellationToken.None))
-                    .Any(p => p.Id != pairId && p.LocalTreeKey == pair.LocalTreeKey))
+            // still names it - only a legacy twin can): the rebind takes the old grant with it
+            if (!stored.Any(p => p.Id != pairId && p.LocalTreeKey == pair.LocalTreeKey))
             {
                 grants.Release(pair.LocalTreeKey);
             }

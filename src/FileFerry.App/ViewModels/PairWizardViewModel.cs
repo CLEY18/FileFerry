@@ -460,6 +460,17 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
             return;
         }
 
+        // the v1 cardinality rule: one local tree is one pair's. A twin would drive one tree
+        // from two baselines and share "FileFerry Trash" - where year-folder names collide and
+        // the first TTL purge eats the other pair's buffered copy. The door refuses; a twin
+        // already in stored config (legacy) keeps working untouched
+        var stored = await _pairs.ListAsync(ct);
+        if (PairTreePolicy.TreeTaken(stored, local.TreeUri))
+        {
+            await _dialogs.ShowAlertAsync(AppStrings.FolderTakenTitle, AppStrings.FolderTakenBody, AppStrings.HelpOk, ct);
+            return; // the wizard stays open: the user goes back and picks another folder
+        }
+
         var schedule = Schedules.FirstOrDefault(s => s.IsSelected)?.Value ?? SyncSchedule.Every15Minutes;
         // Brand as stored data: the display name is persisted in the config DB, so it must not
         // depend on the UI culture at creation time (about screen/XAML titles use AppStrings.AppDisplayName).

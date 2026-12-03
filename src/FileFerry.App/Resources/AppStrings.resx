@@ -50,6 +50,8 @@
   <data name="CardActionMenu" xml:space="preserve"><value>Actions</value></data>
   <data name="PairBusyTitle" xml:space="preserve"><value>Pair is busy</value></data>
   <data name="PairBusyBody" xml:space="preserve"><value>A sync is running for this pair - wait for it to finish, then try again.</value></data>
+  <data name="FolderTakenTitle" xml:space="preserve"><value>Folder already in use</value></data>
+  <data name="FolderTakenBody" xml:space="preserve"><value>Another pair already syncs this folder. Pick a different one.</value></data>
   <data name="DeletePairTitle" xml:space="preserve"><value>Delete this pair?</value></data>
   <data name="DeletePairBody" xml:space="preserve"><value>The pair settings will be removed. Files on your device and server stay untouched.</value></data>
   <data name="DeletePairAccept" xml:space="preserve"><value>Delete</value></data>

@@ -253,6 +253,16 @@ public static class AppStrings
     public static string PairBusyBody => Get();
 
     /// <summary>
+    /// Title of the twin-tree refusal: one local tree is one pair's (v1 cardinality rule).
+    /// </summary>
+    public static string FolderTakenTitle => Get();
+
+    /// <summary>
+    /// Body of that refusal: the wizard or rebind stays open, the user picks another folder.
+    /// </summary>
+    public static string FolderTakenBody => Get();
+
+    /// <summary>
     /// Universal cancelling action for dialogs.
     /// </summary>
     public static string DialogCancel => Get();

@@ -721,6 +721,12 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
                 return;
             }
 
+            if (edit == Services.PairEditResult.Taken)
+            {
+                await _dialogs.ShowAlertAsync(AppStrings.FolderTakenTitle, AppStrings.FolderTakenBody, AppStrings.HelpOk, ct);
+                return; // the pair keeps its current folder
+            }
+
             await ReloadAsync(CancellationToken.None); // fresh pair + re-armed schedule into the grid
         }
         finally
