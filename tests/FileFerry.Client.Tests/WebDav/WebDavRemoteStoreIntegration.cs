@@ -217,4 +217,18 @@ public sealed class WebDavRemoteStoreIntegration : IAsyncLifetime
     /// </summary>
     [IntegrationFact]
     public Task Delete_RemovesSubtree_KeepsSiblings() => RemoteStoreContractSuite.DeleteRemovesSubtree(Create);
+
+    /// <summary>
+    /// An empty subfolder moves the parent's ETag on the real server — the property pruning rests on.
+    /// </summary>
+    [IntegrationFact]
+    public Task EmptyChildCollection_MovesParentEtag() =>
+        RemoteStoreContractSuite.EmptyChildCollectionMovesParentEtag(Create);
+
+    /// <summary>
+    /// A cancelled token throws on the live stack the way HttpClient throws.
+    /// </summary>
+    [IntegrationFact]
+    public Task CancelledToken_IsThrown_NotReturnedAsResult() =>
+        RemoteStoreContractSuite.CancelledTokenThrowsLikeTheWireDoes(Create);
 }

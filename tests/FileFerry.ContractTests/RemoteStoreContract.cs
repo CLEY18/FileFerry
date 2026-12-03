@@ -94,6 +94,20 @@ public abstract class RemoteStoreContract
     /// </summary>
     [Fact]
     public Task Delete_RemovesSubtree_KeepsSiblings() => RemoteStoreContractSuite.DeleteRemovesSubtree(Create);
+
+    /// <summary>
+    /// A collection counts as a child: an empty subfolder moves the parent's ETag.
+    /// </summary>
+    [Fact]
+    public Task EmptyChildCollection_MovesParentEtag() =>
+        RemoteStoreContractSuite.EmptyChildCollectionMovesParentEtag(Create);
+
+    /// <summary>
+    /// A cancelled token travels out as cancellation, like the wire does — never as a result.
+    /// </summary>
+    [Fact]
+    public Task CancelledToken_IsThrown_NotReturnedAsResult() =>
+        RemoteStoreContractSuite.CancelledTokenThrowsLikeTheWireDoes(Create);
 }
 
 /// <summary>
@@ -332,5 +346,48 @@ public static class RemoteStoreContractSuite
 
         Assert.True(first.IsSuccess);
         Assert.True(second.IsSuccess, second.IsFailure ? second.Error.Message : string.Empty);
+    }
+
+    /// <summary>
+    /// A collection is a child like a file is: on a real server MKCOL of an empty subfolder moves
+    /// the parent's collection ETag, and ETag-pruning rests on exactly that propagation — a folder
+    /// a run created (or deleted) below would otherwise hide behind a parent whose fingerprint the
+    /// fake refuses to change.
+    /// </summary>
+    public static async Task EmptyChildCollectionMovesParentEtag(Func<IWritableRemoteStore> create)
+    {
+        var store = create();
+        Assert.True((await store.CreateFolderAsync(RemotePath.Parse("sub"), CancellationToken.None)).IsSuccess);
+
+        var before = (await store.ListAsync(RemotePath.Root, CancellationToken.None)).Value
+            .Single(static e => e.Path.Name == "sub").ETag;
+        Assert.NotNull(before);
+
+        Assert.True((await store.CreateFolderAsync(RemotePath.Parse("sub/empty"), CancellationToken.None)).IsSuccess);
+
+        var after = (await store.ListAsync(RemotePath.Root, CancellationToken.None)).Value
+            .Single(static e => e.Path.Name == "sub").ETag;
+        Assert.NotEqual(before, after);
+    }
+
+    /// <summary>
+    /// Cancellation is a working situation, not an I/O outcome: a token the run has already stopped
+    /// travels out as <see cref="OperationCanceledException"/>, exactly as HttpClient throws on the
+    /// wire. An adapter that swallows it into a success (or dresses it as a failure) teaches the
+    /// retry channel to restart the run the user has just stopped.
+    /// </summary>
+    public static async Task CancelledTokenThrowsLikeTheWireDoes(Func<IWritableRemoteStore> create)
+    {
+        var store = create();
+        Assert.True((await store.CreateFolderAsync(RemotePath.Parse("alive"), CancellationToken.None)).IsSuccess);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => store.ListAsync(RemotePath.Parse("alive"), cancelled.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => store.ReadAsync(RemotePath.Parse("alive"), cancelled.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => store.WriteAsync(RemotePath.Parse("alive/x.txt"), new MemoryStream([1]), cancelled.Token));
     }
 }

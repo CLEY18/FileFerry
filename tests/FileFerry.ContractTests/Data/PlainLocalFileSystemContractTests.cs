@@ -16,11 +16,79 @@ public sealed class PlainLocalFileSystemContractTests : LocalFileSystemContract,
     /// <summary>
     /// A fresh temporary root per test; cleaned up in <see cref="Dispose"/>.
     /// </summary>
-    protected override ILocalFileSystem Create()
+    protected override ILocalFileSystem Create() => CreateWithRoot(out _);
+
+    /// <summary>
+    /// The same fresh root, also handed back by name — for cases that must plant something
+    /// beside it (a symlink can only point at a path, and the point is that it points outside).
+    /// </summary>
+    private ILocalFileSystem CreateWithRoot(out string root)
     {
-        var root = Path.Combine(Path.GetTempPath(), "fileferry-contract", Guid.NewGuid().ToString("n"));
+        root = Path.Combine(Path.GetTempPath(), "fileferry-contract", Guid.NewGuid().ToString("n"));
         _createdRoots.Add(root);
         return new PlainLocalFileSystem(root);
+    }
+
+    /// <summary>
+    /// A symlink is not pair content: the scan must not report it (its size and mtime are the
+    /// target's — evidence no write here ever stamped), must not descend through it, and must
+    /// not touch what it points at. A tree an outside hand linked in is read as absence, not as
+    /// files whose bytes live beyond the grant the user gave.
+    /// </summary>
+    [Fact]
+    public async Task Snapshot_SkipsSymlinkedFileAndDirectory()
+    {
+        var fs = CreateWithRoot(out var root);
+        var outside = Path.Combine(Path.GetTempPath(), "fileferry-contract", "outside-" + Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(outside);
+        var outsideFile = Path.Combine(outside, "secret.txt");
+        await File.WriteAllTextAsync(outsideFile, "outside bytes");
+        try
+        {
+            await fs.WriteAsync(RelativePath.Parse("real.txt"), new MemoryStream([1]), CancellationToken.None);
+            await fs.CreateFolderAsync(RelativePath.Parse("sub"), CancellationToken.None);
+            Directory.CreateSymbolicLink(Path.Combine(root, "dirlink"), outside);
+            File.CreateSymbolicLink(Path.Combine(root, "sub", "link.txt"), outsideFile);
+
+            var snapshot = (await fs.SnapshotAsync(CancellationToken.None)).Value;
+            var paths = snapshot.Select(static s => s.Path.ToString()).ToArray();
+
+            Assert.Contains("real.txt", paths);
+            Assert.DoesNotContain("dirlink", paths);
+            Assert.DoesNotContain("sub/link.txt", paths);
+            // no descent either: what lives beyond the link is not this tree
+            Assert.DoesNotContain(paths, static p => p.Contains("secret.txt", StringComparison.Ordinal));
+            // and the scan leaves the target exactly as it found it
+            Assert.Equal("outside bytes", await File.ReadAllTextAsync(outsideFile));
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(outside, recursive: true);
+            }
+            catch (IOException)
+            {
+                // the OS removes temp directories itself
+            }
+        }
+    }
+
+    /// <summary>
+    /// The pathological link — a directory pointing at its own ancestor. An enumeration that
+    /// follows it never returns; the scan owes the run an answer, not an endless walk.
+    /// </summary>
+    [Fact]
+    public async Task Snapshot_DoesNotFollowSelfReferencingLink()
+    {
+        var fs = CreateWithRoot(out var root);
+        await fs.WriteAsync(RelativePath.Parse("a.txt"), new MemoryStream([1]), CancellationToken.None);
+        Directory.CreateSymbolicLink(Path.Combine(root, "loop"), root);
+
+        var scan = await fs.SnapshotAsync(CancellationToken.None); // following the link would hang the test itself
+
+        scan.AssertOk();
+        Assert.DoesNotContain("loop", scan.Value.Select(static s => s.Path.ToString()));
     }
 
     /// <summary>

@@ -28,22 +28,46 @@ public sealed class PlainLocalFileSystem : ILocalFileSystem
     {
         try
         {
+            // the walk is owned here: the framework's recursive enumeration follows directory links
+            // on Unix (the contract bench walked through one and reported the far side's files as
+            // pair content), and the public options offer no way to forbid it
             var snapshots = new List<FileSnapshot>();
-            foreach (var directory in Directory.EnumerateDirectories(_root, "*", SearchOption.AllDirectories))
+            var pending = new Stack<string>();
+            pending.Push(_root);
+            while (pending.Count > 0)
             {
-                var relative = ToRelative(directory);
-                if (!relative.IsEmpty)
+                ct.ThrowIfCancellationRequested(); // a checkpoint per directory: a deep tree stays stoppable mid-walk
+                foreach (var entry in Directory.EnumerateFileSystemEntries(pending.Pop()))
                 {
-                    snapshots.Add(new FileSnapshot(relative, EntryKind.Directory, 0));
-                }
-            }
+                    ct.ThrowIfCancellationRequested();
+                    if (IsReparsePoint(entry))
+                    {
+                        continue; // a link is not the pair's tree: not reportable, not walkable, not an escape route
+                    }
 
-            foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
-            {
-                ct.ThrowIfCancellationRequested();
-                var info = new FileInfo(file);
-                snapshots.Add(new FileSnapshot(
-                    ToRelative(file), EntryKind.File, info.Length, new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero)));
+                    var attributes = File.GetAttributes(entry);
+                    if ((attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0)
+                    {
+                        continue; // the recursive overload's skip preserved: dot-entries were never pair content
+                    }
+
+                    if ((attributes & FileAttributes.Directory) != 0)
+                    {
+                        var relative = ToRelative(entry);
+                        if (!relative.IsEmpty)
+                        {
+                            snapshots.Add(new FileSnapshot(relative, EntryKind.Directory, 0));
+                        }
+
+                        pending.Push(entry);
+                    }
+                    else
+                    {
+                        var info = new FileInfo(entry);
+                        snapshots.Add(new FileSnapshot(
+                            ToRelative(entry), EntryKind.File, info.Length, new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero)));
+                    }
+                }
             }
 
             snapshots.Sort(static (a, b) => a.Path.CompareTo(b.Path));
@@ -286,6 +310,31 @@ public sealed class PlainLocalFileSystem : ILocalFileSystem
         }
 
         return candidate;
+    }
+
+    /// <summary>
+    /// Symlink/reparse filter for the scan: a link carries the target's size and mtime, its reads
+    /// leave the granted tree, and a self-referencing one turns the walk into a spiral — none of
+    /// that is pair content, so every link shape (file, directory, dangling) reads as absence.
+    /// </summary>
+    private static bool IsReparsePoint(string path)
+    {
+        try
+        {
+            // on Unix the ReparsePoint flag never surfaces from GetAttributes (it stats through the
+            // link): what names a link is its own target — lstat-based, answering for file and
+            // directory links alike; the flag stays as the Windows dialect (junctions, mount points)
+            return new FileInfo(path).LinkTarget is not null
+                || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+        }
+        catch (IOException)
+        {
+            return true; // the target died under the scan: a broken link is still not a pair file
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return true; // a link into a folder the run cannot read is exactly the escape the filter exists for
+        }
     }
 
     /// <summary>

@@ -29,6 +29,7 @@ public sealed class InMemoryRemoteStore : IWritableRemoteStore
     /// <inheritdoc cref="IRemoteBrowser.ListAsync"/>
     public Task<Result<IReadOnlyList<RemoteEntry>, SyncError>> ListAsync(RemotePath folder, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested(); // like the wire: a stopped run leaves as cancellation, never as a result
         lock (_gate)
         {
             var key = folder.ToString();
@@ -54,6 +55,7 @@ public sealed class InMemoryRemoteStore : IWritableRemoteStore
     /// <inheritdoc cref="IRemoteBrowser.ReadAsync"/>
     public Task<Result<Stream, SyncError>> ReadAsync(RemotePath file, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         lock (_gate)
         {
             return _files.TryGetValue(file.ToString(), out var node)
@@ -66,6 +68,7 @@ public sealed class InMemoryRemoteStore : IWritableRemoteStore
     /// <inheritdoc cref="IRemoteWriter.WriteAsync"/>
     public Task<Result<RemoteEntry, SyncError>> WriteAsync(RemotePath file, Stream content, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested(); // before the body is even consumed: HttpClient would not have started
         using var buffer = new MemoryStream();
         content.CopyTo(buffer);
         lock (_gate)
@@ -109,6 +112,7 @@ public sealed class InMemoryRemoteStore : IWritableRemoteStore
     /// <inheritdoc cref="IRemoteWriter.CreateFolderAsync"/>
     public Task<Result<RemoteEntry, SyncError>> CreateFolderAsync(RemotePath folder, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         lock (_gate)
         {
             var key = folder.ToString();
@@ -135,6 +139,7 @@ public sealed class InMemoryRemoteStore : IWritableRemoteStore
     /// <inheritdoc cref="IRemoteMover.MoveAsync"/>
     public Task<Result<Ok, SyncError>> MoveAsync(RemotePath from, RemotePath to, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         lock (_gate)
         {
             var fromKey = from.ToString();
@@ -195,6 +200,7 @@ public sealed class InMemoryRemoteStore : IWritableRemoteStore
     /// <inheritdoc cref="IRemoteDeleter.DeleteAsync"/>
     public Task<Result<Ok, SyncError>> DeleteAsync(RemotePath path, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         lock (_gate)
         {
             var key = path.ToString();
@@ -262,16 +268,23 @@ public sealed class InMemoryRemoteStore : IWritableRemoteStore
     }
 
     /// <summary>
-    /// Collection ETag: a deterministic hash over (path, ETag) of every descendant file.
-    /// Any descendant change changes it — exactly the server property ETag-pruning rests on.
+    /// Collection ETag: a deterministic hash over the fingerprint of every descendant — files by
+    /// (path, ETag), collections by name. A real server counts a collection as a child, so an empty
+    /// subfolder moves the parent too; ETag-pruning rests on every change below surfacing above,
+    /// and a hash over files only would hide exactly the folder a run created or deleted.
     /// </summary>
     private string DirectoryETag(RemotePath folder)
     {
         var prefix = folder.IsRoot ? string.Empty : folder + "/";
         var subtree = string.Join('|', _files
             .Where(f => f.Key.StartsWith(prefix, StringComparison.Ordinal))
-            .OrderBy(static f => f.Key, StringComparer.Ordinal)
-            .Select(static f => f.Key + "=" + f.Value.ETag));
+            .Select(static f => (Key: f.Key, Stamp: f.Value.ETag!)) // every stored node carries a server ETag
+            .Concat(_folders
+                .Where(static f => f.Length > 0)
+                .Where(f => f.StartsWith(prefix, StringComparison.Ordinal))
+                .Select(static f => (Key: f, Stamp: "collection")))
+            .OrderBy(static e => e.Key, StringComparer.Ordinal)
+            .Select(static e => e.Key + "=" + e.Stamp));
         var digest = SHA256.HashData(Encoding.UTF8.GetBytes(subtree));
         return $"\"{Convert.ToHexStringLower(digest[..8])}\"";
     }
