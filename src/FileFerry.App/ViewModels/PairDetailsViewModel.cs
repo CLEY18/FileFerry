@@ -44,6 +44,7 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
     private bool? _pauseDesired;
     private bool _pauseUiOnly;
     private bool _runWasActive;
+    private bool _detached; // hub posts must not resurrect the screen they raced (the pair list set the pattern)
     private bool _isBusy;
     private bool _isRunActive;
     private string _runProgressText = AppStrings.SyncPreparing;
@@ -444,6 +445,7 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
     /// </summary>
     public void Detach()
     {
+        _detached = true;
         _status.StateChanged -= OnStatusChanged;
         ChangeIntervalCommand.Cancel();
         ChangeFolderCommand.Cancel();
@@ -453,22 +455,29 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
     /// <summary>
     /// Hub event: brings the state snapshot onto the UI thread; the grid re-reads only when
     /// THIS pair's run just ended — a foreign pair's tick leaves the idle screen untouched
-    /// (it used to cost three repository reads and a busy flicker per tick).
+    /// (it used to cost three repository reads and a busy flicker per tick). The finished-edge
+    /// is computed INSIDE the dispatch: pairs run in parallel, and the hub may publish two ticks
+    /// while the first is still queued — on the publish thread the edge could be lost or doubled.
     /// </summary>
-    private void OnStatusChanged(object? sender, EventArgs e)
-    {
-        var snapshot = _status.StatusFor(_pairId);
-        var justFinished = _runWasActive && snapshot is null;
-        _runWasActive = snapshot is not null;
+    private void OnStatusChanged(object? sender, EventArgs e) =>
         Application.Current?.Dispatcher.Dispatch(() =>
         {
+            if (_detached)
+            {
+                // the screen unsubscribed while this post was in flight; answering it now would
+                // reload the grid of a screen nobody is looking at
+                return;
+            }
+
+            var snapshot = _status.StatusFor(_pairId);
+            var justFinished = _runWasActive && snapshot is null;
+            _runWasActive = snapshot is not null;
             ApplyRunStatus(snapshot);
             if (justFinished)
             {
                 _ = ReloadAsync(CancellationToken.None); // the run ended — fresh run-log into the grid
             }
         });
-    }
 
 
     /// <summary>
