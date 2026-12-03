@@ -8,18 +8,28 @@ namespace FileFerry.App;
 /// Notification of the active run for the <c>dataSync</c> FGS (the service lives only for
 /// the duration of the transfer). Channel at <see cref="NotificationImportance.Low"/> — no sound,
 /// no banner; the text carries only the pair's display-name (secrets cannot be here).
-/// One id serves the app because the FGS is one service, but pairs run in parallel — so the
-/// notification carries owners: it appears with the first owner and is dismissed by the last
-/// one leaving, never by whichever worker happened to finish first.
+/// Notification ids are claimed per transferring pair from a slot table over
+/// <see cref="NotificationIdBase"/>: WorkManager cancels a finished worker's notification by its
+/// id, so a shared id would let the first pair home strip the indicator off the pair whose bytes
+/// are still moving - each pair now owns exactly the id its own worker posted, and only the
+/// release of that claim cancels it.
 /// </summary>
 internal static class SyncForeground
 {
     /// <summary>
-    /// Stable notification id of the active run (one per app).
+    /// First id of the block; a claimed slot adds one. The base itself only survives as the
+    /// fallback when the table is full (more simultaneous transfers than slots — pathological).
     /// </summary>
-    internal const int NotificationId = 4711;
+    internal const int NotificationIdBase = 4711;
 
-    private static readonly HashSet<Guid> Owners = [];
+    /// <summary>
+    /// Simultaneous transfers the slot table covers before pairs would have to share an id.
+    /// </summary>
+    private const int SlotCapacity = 32;
+
+    private const string ChannelId = "fileferry.sync";
+
+    private static readonly Dictionary<Guid, int> Slots = [];
     private static readonly object OwnerGate = new();
 
     /// <summary>
@@ -31,13 +41,40 @@ internal static class SyncForeground
     /// </summary>
     private const int FgsTypeDataSync = 0x1;
 
-    private const string ChannelId = "fileferry.sync";
+    /// <summary>
+    /// Claim this pair's notification id before posting: taken from the table, kept until the
+    /// worker's release (refusal or finish). Idempotent per pair inside one claim cycle.
+    /// </summary>
+    internal static int ClaimNotificationId(Guid pairId)
+    {
+        lock (OwnerGate)
+        {
+            if (Slots.TryGetValue(pairId, out var claimed))
+            {
+                return NotificationIdBase + claimed + 1;
+            }
+
+            for (var slot = 0; slot < SlotCapacity; slot++)
+            {
+                if (!Slots.ContainsValue(slot))
+                {
+                    Slots[pairId] = slot;
+                    return NotificationIdBase + slot + 1;
+                }
+            }
+
+            return NotificationIdBase; // more live transfers than slots: sharing the legacy id
+                                       // is the honest degradation - rare, and no worse than before
+        }
+    }
 
     /// <summary>
-    /// Info for <c>SetForegroundAsync</c>: the channel is created lazily on the first run.
+    /// Info for <c>SetForegroundAsync</c>: the channel is created lazily on the first run;
+    /// the id comes from the pair's claim, never from a shared constant.
     /// </summary>
     /// <param name="pairName">Pair display-name from the input data (empty — generic text).</param>
-    internal static AndroidX.Work.ForegroundInfo Info(Context context, string? pairName)
+    /// <param name="notificationId">The id claimed for this pair by <see cref="ClaimNotificationId"/>.</param>
+    internal static AndroidX.Work.ForegroundInfo Info(Context context, string? pairName, int notificationId)
     {
         EnsureChannel(context);
         var notification = new Notification.Builder(context, ChannelId)
@@ -53,40 +90,27 @@ internal static class SyncForeground
         // foregroundServiceType=0 ("none"), and on Android 14+ (SDK 37) startForeground
         // then dies with InvalidForegroundServiceTypeException — a process crash on "Sync now".
         // The value must be a subset of the manifest type (dataSync).
-        return new AndroidX.Work.ForegroundInfo(NotificationId, notification, FgsTypeDataSync);
+        return new AndroidX.Work.ForegroundInfo(notificationId, notification, FgsTypeDataSync);
     }
 
     /// <summary>
-    /// Claim the notification for a pair whose transfer has just been posted (called by the
-    /// worker only after <c>SetForegroundAsync</c> accepted). Idempotent per pair.
+    /// Free the pair's slot and cancel its own notification (best-effort: the platform may have
+    /// already taken it down when the worker stopped). A pair that never claimed cancels nothing -
+    /// there is no shared id to protect anymore.
     /// </summary>
-    internal static void RegisterOwner(Guid pairId)
+    internal static void ReleaseAndDismiss(Context context, Guid pairId)
     {
+        int slot;
         lock (OwnerGate)
         {
-            Owners.Add(pairId);
-        }
-    }
-
-    /// <summary>
-    /// Release the pair's claim; the shared notification is cancelled only when the last live
-    /// transfer leaves - one pair finishing must not pull the indicator out from under another
-    /// whose bytes are still moving.
-    /// </summary>
-    internal static void ReleaseOwnerAndDismiss(Context context, Guid pairId)
-    {
-        bool lastOut;
-        lock (OwnerGate)
-        {
-            Owners.Remove(pairId);
-            lastOut = Owners.Count == 0;
+            if (!Slots.Remove(pairId, out slot))
+            {
+                return;
+            }
         }
 
-        if (lastOut)
-        {
-            var manager = (NotificationManager)context.GetSystemService(Context.NotificationService)!;
-            manager.Cancel(NotificationId);
-        }
+        var manager = (NotificationManager)context.GetSystemService(Context.NotificationService)!;
+        manager.Cancel(NotificationIdBase + slot + 1);
     }
 
     /// <summary>

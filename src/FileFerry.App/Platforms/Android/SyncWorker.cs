@@ -161,16 +161,24 @@ public sealed class SyncWorker : Worker
             status.StateChanged -= OnTick;
             if (ownsNotification && context is not null)
             {
-                // only this run's own claim leaves; while another pair still transfers, the
-                // shared notification stays - it speaks for the live owners, not for this finisher
-                SyncForeground.ReleaseOwnerAndDismiss(context, pairId);
+                // only this run's own claim leaves: the id it cancels is the id this worker posted,
+                // so a finishing pair can no longer strip another pair's notification
+                SyncForeground.ReleaseAndDismiss(context, pairId);
             }
         }
     }
 
     /// <summary>
-    /// Hands the FGS notification to the worker and claims ownership for the pair; a system
-    /// refusal (missing permission) does not cancel the run itself and claims nothing.
+    /// How long the worker waits for the platform's answer to startForeground: the call is
+    /// dispatched to the main thread and resolves in milliseconds; a bound only keeps a wedged
+    /// main thread from parking the transfer forever. An expired wait reads as a refusal.
+    /// </summary>
+    private const long ForegroundAnswerWaitMillis = 5_000;
+
+    /// <summary>
+    /// Hands the FGS notification to the worker and claims the pair's own id; a system
+    /// refusal (missing permission, background limit, silent late rejection) does not cancel
+    /// the run itself and claims nothing - the answer is awaited, not assumed.
     /// </summary>
     private bool TryEnterForeground(Context? context, string? pairName, Guid pairId)
     {
@@ -179,18 +187,24 @@ public sealed class SyncWorker : Worker
             return false;
         }
 
+        var notificationId = SyncForeground.ClaimNotificationId(pairId);
         try
         {
-            // the binding returns a Java future (not a Task): it is dispatched to the main thread,
-            // and we block our own worker thread in DoWork() — there is nothing to await here
-            SetForegroundAsync(SyncForeground.Info(context, pairName));
-            SyncForeground.RegisterOwner(pairId);
+            // the binding returns a Java future (not a Task): the worker blocks its own thread -
+            // DoWork needs no other of its uses until the transfer ends - because only the
+            // future's completion knows whether the notification exists. The old fire-and-forget
+            // claimed ownership of a notification the platform may have refused asynchronously,
+            // and WorkManager's own failure through that same future passed unheard.
+            var posted = SetForegroundAsync(SyncForeground.Info(context, pairName, notificationId))
+                ?? throw new InvalidOperationException("WorkManager answered setForeground with no future at all.");
+            posted.Get(ForegroundAnswerWaitMillis, Java.Util.Concurrent.TimeUnit.Milliseconds!);
             return true;
         }
         catch (Exception ex)
         {
             // the run stays valid in the background even without FGS — the notification is only
             // honesty with the user; the WARN is the witness if the platform ever strips the type
+            SyncForeground.ReleaseAndDismiss(context, pairId);
             Android.Util.Log.WriteLine(Android.Util.LogPriority.Warn, "FileFerry", "foreground notification failed, run continues: " + ex);
             return false;
         }
