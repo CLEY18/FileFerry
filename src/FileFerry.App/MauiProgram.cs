@@ -75,6 +75,7 @@ public static class MauiProgram
         // State/configuration adapters + secrets on the Keystore.
         builder.Services.AddSingleton(_ => new SqliteStore(Path.Combine(FileSystem.AppDataDirectory, "fileferry.db")));
         builder.Services.AddSingleton<DatabaseInitializer>();
+        builder.Services.AddSingleton<Services.StartupService>(); // the one-shot boot pass, owned by the domain, not the window
         builder.Services.AddSingleton<IAccountRepository, SqliteAccountRepository>();
         builder.Services.AddSingleton<IFolderPairRepository, SqliteFolderPairRepository>();
         builder.Services.AddSingleton<ISyncStateRepository, SqliteSyncStateRepository>();
