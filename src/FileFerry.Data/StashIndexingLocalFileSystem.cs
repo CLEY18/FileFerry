@@ -145,7 +145,8 @@ public sealed class StashIndexingLocalFileSystem : ILocalFileSystem
 
     /// <summary>
     /// A copy removal (the TTL purge, or any deliberate cleanup of the buffer): after physical
-    /// success comes unindexing.
+    /// success comes unindexing - of the path and of everything it took down with it, so a
+    /// directory delete leaves no row promising a copy the disk no longer has.
     /// </summary>
     private async Task<Result<Ok, SyncError>> UnindexOnDeleteAsync(RelativePath path, CancellationToken ct)
     {
@@ -157,7 +158,7 @@ public sealed class StashIndexingLocalFileSystem : ILocalFileSystem
 
         try
         {
-            await _index.RemoveAsync(_pairId, path, ct).ConfigureAwait(false);
+            await _index.RemoveUnderAsync(_pairId, path, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

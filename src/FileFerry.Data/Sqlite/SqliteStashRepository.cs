@@ -78,6 +78,24 @@ public sealed class SqliteStashRepository : IStashRepository
         });
 
     /// <inheritdoc />
+    /// <remarks>
+    /// No LIKE: a path may legally carry '%' or '_', which a pattern would happily match.
+    /// The child test is an explicit segment-wise prefix, the same rule RelativePath.StartsWith spells.
+    /// </remarks>
+    public Task RemoveUnderAsync(Guid pairId, RelativePath stashPrefix, CancellationToken ct) =>
+        _store.Writes.RunDurableAsync(async patience =>
+        {
+            await using var connection = await _store.OpenAsync(patience).ConfigureAwait(false);
+            await using var command = connection.CreateCommand();
+            command.CommandText =
+                "DELETE FROM stash_meta WHERE pair_id = $pair AND (stash_path = $prefix"
+                + " OR (LENGTH(stash_path) > LENGTH($prefix) AND substr(stash_path, 1, LENGTH($prefix) + 1) = $prefix || '/'));";
+            command.Parameters.AddWithValue("$pair", pairId.ToString("D"));
+            command.Parameters.AddWithValue("$prefix", stashPrefix.ToString());
+            await command.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
+        });
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<OrphanedStashEntry>> ListOrphansAsync(CancellationToken ct)
     {
         await using var connection = await _store.OpenAsync(ct).ConfigureAwait(false);

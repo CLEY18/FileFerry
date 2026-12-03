@@ -72,6 +72,27 @@ public sealed class StashIndexingLocalFileSystemTests
         Assert.Equal([copy], _index.Removed);
     }
 
+    /// <summary>
+    /// A directory delete of the buffer takes the files with it — the rows for the copies nested
+    /// inside must not survive: a surviving row promises the buffer screen a restore of bytes
+    /// the disk no longer holds.
+    /// </summary>
+    [Fact]
+    public async Task Delete_of_stash_directory_unindexes_every_nested_row()
+    {
+        var year = RelativePath.Parse("FileFerry Trash/2026-11-11T00-00-00Z");
+        await Seed("a.txt");
+        await Seed("b.txt");
+        await _sut.CopyAsync(RelativePath.Parse("a.txt"), year.Combine("a.txt"), CancellationToken.None);
+        await _sut.CopyAsync(RelativePath.Parse("b.txt"), year.Combine("deep/b.txt"), CancellationToken.None);
+        Assert.Equal(2, (await _index.ListAsync(_pairId, CancellationToken.None)).Count);
+
+        var deleted = await _sut.DeleteAsync(year, CancellationToken.None);
+
+        Assert.True(deleted.IsSuccess);
+        Assert.Empty(await _index.ListAsync(_pairId, CancellationToken.None));
+    }
+
     [Fact]
     public async Task Delete_of_regular_path_does_not_touch_index()
     {
@@ -150,23 +171,46 @@ public sealed class StashIndexingLocalFileSystemTests
     /// <summary>
     /// <see cref="IStashRepository"/> spy: call sequence only, no persistence.
     /// </summary>
+    /// <summary>
+    /// Index double that stores rows the way the real one does: removals answer the state
+    /// question ("what is still indexed?") instead of replaying call logs.
+    /// </summary>
     private sealed class RecordingStashRepository : IStashRepository
     {
+        private readonly Dictionary<string, StashEntry> _rows = new(StringComparer.Ordinal);
+
         public List<StashEntry> Added { get; } = [];
+
         public List<RelativePath> Removed { get; } = [];
 
         public Task AddAsync(StashEntry entry, CancellationToken ct)
         {
             Added.Add(entry);
+            _rows[entry.StashPath.ToString()] = entry;
             return Task.CompletedTask;
         }
 
         public Task<IReadOnlyList<StashEntry>> ListAsync(Guid pairId, CancellationToken ct) =>
-            Task.FromResult<IReadOnlyList<StashEntry>>(Added);
+            Task.FromResult<IReadOnlyList<StashEntry>>([.. _rows.Values]);
 
         public Task RemoveAsync(Guid pairId, RelativePath stashPath, CancellationToken ct)
         {
             Removed.Add(stashPath);
+            _rows.Remove(stashPath.ToString());
+            return Task.CompletedTask;
+        }
+
+        public Task RemoveUnderAsync(Guid pairId, RelativePath stashPrefix, CancellationToken ct)
+        {
+            Removed.Add(stashPrefix);
+            var prefix = stashPrefix.ToString();
+            foreach (var key in _rows.Keys
+                         .Where(k => k == prefix || k.StartsWith(prefix + "/", StringComparison.Ordinal))
+                         .ToArray())
+            {
+                _rows.Remove(key);
+            }
+
             return Task.CompletedTask;
         }
 

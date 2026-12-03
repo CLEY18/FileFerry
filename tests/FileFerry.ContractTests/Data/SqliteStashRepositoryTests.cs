@@ -115,6 +115,26 @@ public sealed class SqliteStashRepositoryTests : IAsyncLifetime
         Assert.Equal(["FileFerry Trash/d2/a.txt"], loaded.Select(e => e.StashPath.ToString()));
     }
 
+    /// <summary>
+    /// Subtree removal: the exact row and every row under it leave; a sibling whose name merely
+    /// starts with the prefix characters ("d" before "d2") and a foreign pair's row stay.
+    /// </summary>
+    [Fact]
+    public async Task RemoveUnder_drops_the_subtree_and_only_the_subtree()
+    {
+        await _stash.AddAsync(Entry(_pairA, "FileFerry Trash/d", "d", "2026-11-08T00:00:00.0000000+00:00"), CancellationToken.None);
+        await _stash.AddAsync(Entry(_pairA, "FileFerry Trash/d/a.txt", "d/a.txt", "2026-11-09T00:00:00.0000000+00:00"), CancellationToken.None);
+        await _stash.AddAsync(Entry(_pairA, "FileFerry Trash/d/deep/b.txt", "d/deep/b.txt", "2026-11-10T00:00:00.0000000+00:00"), CancellationToken.None);
+        await _stash.AddAsync(Entry(_pairA, "FileFerry Trash/d2/a.txt", "d2/a.txt", "2026-11-10T00:00:00.0000000+00:00"), CancellationToken.None);
+        await _stash.AddAsync(Entry(_pairB, "FileFerry Trash/d/a.txt", "d/a.txt", "2026-11-10T00:00:00.0000000+00:00"), CancellationToken.None);
+
+        await _stash.RemoveUnderAsync(_pairA, RelativePath.Parse("FileFerry Trash/d"), CancellationToken.None);
+
+        var loadedA = await _stash.ListAsync(_pairA, CancellationToken.None);
+        Assert.Equal(["FileFerry Trash/d2/a.txt"], loadedA.Select(e => e.StashPath.ToString()));
+        Assert.Single(await _stash.ListAsync(_pairB, CancellationToken.None)); // the foreign pair keeps its row
+    }
+
     [Fact]
     public async Task Add_same_stash_path_twice_upserts_single_row()
     {

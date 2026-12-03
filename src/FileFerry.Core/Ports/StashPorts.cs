@@ -64,6 +64,16 @@ public interface IStashRepository
     Task RemoveAsync(Guid pairId, RelativePath stashPath, CancellationToken ct);
 
     /// <summary>
+    /// Remove the index of a whole subtree of the buffer: the exact path plus every row whose
+    /// copy lies under it. A directory delete of the buffer takes the files with it; the rows
+    /// that survive such a delete promise copies the disk no longer has.
+    /// </summary>
+    /// <param name="pairId">Pair owning the copies (index PK part).</param>
+    /// <param name="stashPrefix">Directory (or single copy) whose rows leave.</param>
+    /// <param name="ct">Same rule as <see cref="RemoveAsync"/>: the rows follow the bytes.</param>
+    Task RemoveUnderAsync(Guid pairId, RelativePath stashPrefix, CancellationToken ct);
+
+    /// <summary>
     /// Indexes whose pair no longer exists, hottest first — the reading of the orphan sweep.
     /// Deleting a pair (or the whole account) removes configuration, never buffer copies:
     /// their rows outlive it, each carrying the tree the copy sits in. The <c>TreeKey</c>

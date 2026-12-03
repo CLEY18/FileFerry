@@ -61,6 +61,26 @@ public sealed class InMemoryStashRepository : IStashRepository
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc />
+    public Task RemoveUnderAsync(Guid pairId, RelativePath stashPrefix, CancellationToken ct)
+    {
+        var prefix = stashPrefix.ToString();
+        lock (_gate)
+        {
+            foreach (var key in _entries.Keys
+                         .Where(k => k.Pair == pairId
+                                     && (k.Path == prefix
+                                         || (k.Path.Length > prefix.Length
+                                             && k.Path.StartsWith(prefix + "/", StringComparison.Ordinal))))
+                         .ToArray())
+            {
+                _entries.Remove(key);
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
     /// <summary>
     /// Simulates the pair's deletion: the configuration is gone, the copy rows are not.
     /// </summary>
