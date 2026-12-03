@@ -27,6 +27,7 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
     private readonly ISyncScheduler _scheduler;
     private readonly SyncStatusService _status;
     private readonly Services.IFolderGrants _grants;
+    private readonly PairLockRegistry _locks; // the keyed run gate: the authority over destructive pair actions
 
     private Guid _pairId;
     private FolderPair? _pair;
@@ -60,7 +61,8 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
         StashPolicyOptions stashOptions,
         ISyncScheduler scheduler,
         SyncStatusService status,
-        Services.IFolderGrants grants)
+        Services.IFolderGrants grants,
+        PairLockRegistry locks)
     {
         _pairs = pairs;
         _state = state;
@@ -73,6 +75,7 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
         _scheduler = scheduler;
         _status = status;
         _grants = grants;
+        _locks = locks;
 
         OpenConflictsCommand = new Mvvm.AsyncRelayCommand((_, ct) => GoAsync(AppShell.ConflictsRoute, ct), _ => _pair is not null);
         OpenStashCommand = new Mvvm.AsyncRelayCommand((_, ct) => GoAsync(AppShell.StashRoute, ct), _ => _pair is not null);
@@ -666,7 +669,8 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
     /// SAF folder re-pick with confirmation: a new persistable tree-URI in <c>LocalTreeKey</c>.
     /// The baseline and the write-ahead journal are cleared first, so the next run reads the new
     /// folder as the truth instead of reading every difference from the old folder as a deletion.
-    /// Blocked while a run is active — its projection would overwrite the cleared state.
+    /// Refused while a run is active — the pair's run gate is held across the whole sequence,
+    /// so the wipe and a run's projection can never coexist.
     /// </summary>
     private async Task ChangeFolderAsync(CancellationToken ct)
     {
@@ -689,25 +693,38 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
             return; // nothing chosen, or the same folder — the state stays exactly as it was
         }
 
+        // the picker may have cost minutes - a run was free to start inside them, so the gate is
+        // taken only now, before the first mutation (the buffer restore's precedent): refused
+        // busy, the wipe never lands on a live run's journal or projection
+        var gate = _locks.TryAcquire(_pairId, CancellationToken.None);
+        if (gate is null)
+        {
+            await _dialogs.ShowAlertAsync(AppStrings.PairBusyTitle, AppStrings.PairBusyBody, AppStrings.HelpOk, ct);
+            return;
+        }
+
         IsBusy = true;
         try
         {
-            // cancel the schedule before wiping: a periodic run must not walk into the half-changed state;
-            // SaveAsync re-arms it for the new tree. Wiping before saving the pair is the safe order:
-            // an interrupted change leaves the old folder with an empty baseline — an honest rescan,
-            // never a deletion storm built on the old tree's ghost. The whole sequence is un-cancellable:
-            // a folder rebind left half-applied (baseline wiped, old tree still stored) is the worst door
-            await _scheduler.CancelAsync(_pairId, CancellationToken.None);
-            await _state.ClearJournalAsync(_pairId, CancellationToken.None); // resume records name paths of the old tree — dead operations after the rebind
-            await _state.ReplaceBaselineAsync(_pairId, [], CancellationToken.None);
-            await SaveAsync(pair with { LocalTreeKey = picked.TreeUri }, CancellationToken.None);
-
-            // the old folder's retained access lost its last witness here (unless a twin pair
-            // still names it): the rebind takes the old grant with it
-            if (!(await _pairs.ListAsync(CancellationToken.None))
-                    .Any(p => p.Id != _pairId && p.LocalTreeKey == pair.LocalTreeKey))
+            using (gate)
             {
-                _grants.Release(pair.LocalTreeKey);
+                // cancel the schedule before wiping: a periodic run must not walk into the half-changed state;
+                // SaveAsync re-arms it for the new tree. Wiping before saving the pair is the safe order:
+                // an interrupted change leaves the old folder with an empty baseline — an honest rescan,
+                // never a deletion storm built on the old tree's ghost. The whole sequence is un-cancellable:
+                // a folder rebind left half-applied (baseline wiped, old tree still stored) is the worst door
+                await _scheduler.CancelAsync(_pairId, CancellationToken.None);
+                await _state.ClearJournalAsync(_pairId, CancellationToken.None); // resume records name paths of the old tree — dead operations after the rebind
+                await _state.ReplaceBaselineAsync(_pairId, [], CancellationToken.None);
+                await SaveAsync(pair with { LocalTreeKey = picked.TreeUri }, CancellationToken.None);
+
+                // the old folder's retained access lost its last witness here (unless a twin pair
+                // still names it): the rebind takes the old grant with it
+                if (!(await _pairs.ListAsync(CancellationToken.None))
+                        .Any(p => p.Id != _pairId && p.LocalTreeKey == pair.LocalTreeKey))
+                {
+                    _grants.Release(pair.LocalTreeKey);
+                }
             }
         }
         finally
@@ -726,15 +743,27 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
         if (confirmed)
         {
             // confirmed — the deletion completes even if the screen vanishes mid-flight;
-            // only the return navigation still belongs to this screen's lifetime
-            var before = await _pairs.ListAsync(CancellationToken.None);
-            var dead = before.FirstOrDefault(p => p.Id == _pairId);
-            await _scheduler.CancelAsync(_pairId, CancellationToken.None); // cancel periodic/one-shot jobs before deleting the config
-            await _pairs.DeleteAsync(_pairId, CancellationToken.None);
-            if (dead is not null && !before.Any(p => p.Id != _pairId && p.LocalTreeKey == dead.LocalTreeKey))
+            // only the return navigation still belongs to this screen's lifetime. The keyed
+            // gate is taken first: a run that owns the pair owns it until its last write, and
+            // no config deletion or grant release may happen under its feet
+            var gate = _locks.TryAcquire(_pairId, CancellationToken.None);
+            if (gate is null)
             {
-                // the deleted pair was the last to name this folder: its retained access retires here
-                _grants.Release(dead.LocalTreeKey);
+                await _dialogs.ShowAlertAsync(AppStrings.PairBusyTitle, AppStrings.PairBusyBody, AppStrings.HelpOk, ct);
+                return;
+            }
+
+            using (gate)
+            {
+                var before = await _pairs.ListAsync(CancellationToken.None);
+                var dead = before.FirstOrDefault(p => p.Id == _pairId);
+                await _scheduler.CancelAsync(_pairId, CancellationToken.None); // cancel periodic/one-shot jobs before deleting the config
+                await _pairs.DeleteAsync(_pairId, CancellationToken.None);
+                if (dead is not null && !before.Any(p => p.Id != _pairId && p.LocalTreeKey == dead.LocalTreeKey))
+                {
+                    // the deleted pair was the last to name this folder: its retained access retires here
+                    _grants.Release(dead.LocalTreeKey);
+                }
             }
 
             await _navigation.BackAsync(ct);

@@ -243,6 +243,16 @@ public static class AppStrings
     public static string DeletePairAccept => Get();
 
     /// <summary>
+    /// Title of the refusal when a destructive pair action meets a live run.
+    /// </summary>
+    public static string PairBusyTitle => Get();
+
+    /// <summary>
+    /// Body of that refusal: the run owns the pair until its last write.
+    /// </summary>
+    public static string PairBusyBody => Get();
+
+    /// <summary>
     /// Universal cancelling action for dialogs.
     /// </summary>
     public static string DialogCancel => Get();

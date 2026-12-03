@@ -48,6 +48,8 @@
   <data name="CardActionResume" xml:space="preserve"><value>Відновити</value></data>
   <data name="CardActionDelete" xml:space="preserve"><value>Видалити</value></data>
   <data name="CardActionMenu" xml:space="preserve"><value>Дії</value></data>
+  <data name="PairBusyTitle" xml:space="preserve"><value>Пара зайнята</value></data>
+  <data name="PairBusyBody" xml:space="preserve"><value>Триває синхронізація цієї пари — зачекайте її завершення, потім спробуйте знову.</value></data>
   <data name="DeletePairTitle" xml:space="preserve"><value>Видалити пару?</value></data>
   <data name="DeletePairBody" xml:space="preserve"><value>Налаштування пари буде видалено. Файли на пристрої та сервері залишаться.</value></data>
   <data name="DeletePairAccept" xml:space="preserve"><value>Видалити</value></data>
