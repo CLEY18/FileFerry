@@ -10,6 +10,9 @@ public sealed partial class LogPage : ContentPage
 {
     private readonly LogViewModel _viewModel;
 
+    /// <summary>The load of the current appearance: departure stops it, a return starts a fresh one.</summary>
+    private CancellationTokenSource? _loadCts;
+
     public LogPage(LogViewModel viewModel)
     {
         _viewModel = viewModel;
@@ -21,6 +24,15 @@ public sealed partial class LogPage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
-        _ = _viewModel.LoadAsync(CancellationToken.None);
+        _loadCts?.Cancel(); // at most one load alive: the returning screen replaces the stale one
+        var cts = _loadCts = new CancellationTokenSource();
+        _ = _viewModel.LoadAsync(cts.Token);
+    }
+
+    /// <inheritdoc />
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        _loadCts?.Cancel(); // a closed screen must not keep reading the journal for nobody
     }
 }

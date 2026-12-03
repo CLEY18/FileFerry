@@ -12,6 +12,9 @@ public sealed partial class ConflictsPage : ContentPage, IQueryAttributable
     private readonly ConflictsViewModel _viewModel;
     private Guid? _pairId;
 
+    /// <summary>The load of the current appearance: departure stops it, a return starts a fresh one.</summary>
+    private CancellationTokenSource? _loadCts;
+
     public ConflictsPage(ConflictsViewModel viewModel)
     {
         _viewModel = viewModel;
@@ -34,7 +37,9 @@ public sealed partial class ConflictsPage : ContentPage, IQueryAttributable
         base.OnAppearing();
         if (_pairId is { } id)
         {
-            _ = _viewModel.LoadAsync(id, CancellationToken.None);
+            _loadCts?.Cancel(); // at most one load alive: the returning screen replaces the stale one
+            var cts = _loadCts = new CancellationTokenSource();
+            _ = _viewModel.LoadAsync(id, cts.Token);
         }
     }
 
@@ -42,6 +47,7 @@ public sealed partial class ConflictsPage : ContentPage, IQueryAttributable
     protected override void OnDisappearing()
     {
         base.OnDisappearing();
+        _loadCts?.Cancel(); // a closed screen must not keep reading for nobody — the VM's cancellation arm is the door
         _viewModel.Detach(); // a confirmed resolution finishes; its screen's voice does not follow the user
     }
 }

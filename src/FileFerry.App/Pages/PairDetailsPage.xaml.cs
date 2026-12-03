@@ -11,6 +11,9 @@ public sealed partial class PairDetailsPage : ContentPage, IQueryAttributable
     private readonly PairDetailsViewModel _viewModel;
     private Guid? _pairId;
 
+    /// <summary>The load of the current appearance: departure stops it, a return starts a fresh one.</summary>
+    private CancellationTokenSource? _loadCts;
+
     public PairDetailsPage(PairDetailsViewModel viewModel)
     {
         _viewModel = viewModel;
@@ -33,7 +36,9 @@ public sealed partial class PairDetailsPage : ContentPage, IQueryAttributable
         base.OnAppearing();
         if (_pairId is { } id)
         {
-            _ = _viewModel.LoadAsync(id, CancellationToken.None);
+            _loadCts?.Cancel(); // at most one load alive: the returning screen replaces the stale one
+            var cts = _loadCts = new CancellationTokenSource();
+            _ = _viewModel.LoadAsync(id, cts.Token);
         }
     }
 
@@ -41,6 +46,7 @@ public sealed partial class PairDetailsPage : ContentPage, IQueryAttributable
     protected override void OnDisappearing()
     {
         base.OnDisappearing();
+        _loadCts?.Cancel(); // a closed screen must not keep reading for nobody — the VM's cancellation arm is the door
         _viewModel.Detach(); // unsubscribe from the run-state hub
     }
 }

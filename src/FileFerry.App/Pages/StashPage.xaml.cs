@@ -11,6 +11,9 @@ public sealed partial class StashPage : ContentPage, IQueryAttributable
     private readonly StashViewModel _viewModel;
     private Guid? _pairId;
 
+    /// <summary>The load of the current appearance: departure stops it, a return starts a fresh one.</summary>
+    private CancellationTokenSource? _loadCts;
+
     public StashPage(StashViewModel viewModel)
     {
         _viewModel = viewModel;
@@ -33,7 +36,9 @@ public sealed partial class StashPage : ContentPage, IQueryAttributable
         base.OnAppearing();
         if (_pairId is { } id)
         {
-            _ = _viewModel.LoadAsync(id, CancellationToken.None);
+            _loadCts?.Cancel(); // at most one load alive: the returning screen replaces the stale one
+            var cts = _loadCts = new CancellationTokenSource();
+            _ = _viewModel.LoadAsync(id, cts.Token);
         }
     }
 
@@ -41,6 +46,7 @@ public sealed partial class StashPage : ContentPage, IQueryAttributable
     protected override void OnDisappearing()
     {
         base.OnDisappearing();
+        _loadCts?.Cancel(); // a closed screen must not keep reading for nobody — the VM's cancellation arm is the door
         _viewModel.Detach(); // a restore dialog or notice must not outlive this screen
     }
 }
