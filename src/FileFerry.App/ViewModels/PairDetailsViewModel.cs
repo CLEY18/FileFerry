@@ -430,6 +430,7 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
     public async Task LoadAsync(Guid pairId, CancellationToken ct)
     {
         _pairId = pairId;
+        _detached = false; // this is the attach point: an appearing details screen is alive again (the wizard set the pattern)
         _status.StateChanged -= OnStatusChanged; // the subscription is idempotent: OnAppearing may fire more than once
         _status.StateChanged += OnStatusChanged;
         _runWasActive = _status.StatusFor(pairId) is not null; // the edge is measured from here
