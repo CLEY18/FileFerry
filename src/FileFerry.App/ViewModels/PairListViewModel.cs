@@ -27,8 +27,7 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
     private bool _isInsecure;
 
     private readonly WelcomeGate _gate;
-    private readonly Services.IFolderGrants _grants;
-    private readonly PairLockRegistry _locks; // the keyed run gate: the authority over destructive pair actions
+    private readonly Services.PairEditor _editor; // the destructive doors: one pair of them for both screens
     private bool _isRefreshing;
     private int _finishEdgePending; // a run finished while a reload was mid-flight (see OnStatusChanged)
     private bool _detached; // hub callbacks must not resurrect the screen they raced (see Detach)
@@ -41,8 +40,7 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
         ISyncScheduler scheduler,
         SyncStatusService status,
         WelcomeGate gate,
-        Services.IFolderGrants grants,
-        PairLockRegistry locks)
+        Services.PairEditor editor)
     {
         _pairs = pairs;
         _accounts = accounts;
@@ -52,8 +50,7 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
         _scheduler = scheduler;
         _status = status;
         _gate = gate;
-        _grants = grants;
-        _locks = locks;
+        _editor = editor;
 
         RefreshCommand = new Mvvm.AsyncRelayCommand(RefreshAsync);
         AddCommand = new Mvvm.AsyncRelayCommand(ct => _navigation.GoAsync(AppShell.PairWizardRoute, ct));
@@ -288,31 +285,16 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
         {
             // confirmed once, done always: leaving the screen afterwards silences dialogs,
             // it cannot leave the pair half-deleted (config gone, jobs alive, or the reverse) —
-            // but "done" starts only when the pair is nobody's run: the keyed gate, not the
-            // friendly status check, is the authority (the buffer restore set the precedent),
-            // so a live run can never wake up over a deleted config and a released grant
-            var gate = _locks.TryAcquire(pairId, CancellationToken.None);
-            if (gate is null)
+            // the editor holds the run's gate across the whole sequence (the buffer restore
+            // set the precedent), so a live run can never wake up over a deleted config
+            var edit = await _editor.DeleteAsync(pairId);
+            if (edit == Services.PairEditResult.Busy)
             {
                 await _dialogs.ShowAlertAsync(AppStrings.PairBusyTitle, AppStrings.PairBusyBody, AppStrings.HelpOk, ct);
                 return;
             }
 
-            using (gate)
-            {
-                var before = await _pairs.ListAsync(CancellationToken.None);
-                var dead = before.FirstOrDefault(p => p.Id == pairId);
-                await _scheduler.CancelAsync(pairId, CancellationToken.None); // cancel periodic/one-shot jobs before deleting the config
-                await _pairs.DeleteAsync(pairId, CancellationToken.None); // config-only delete; files and the stash are untouched
-                if (dead is not null && !before.Any(p => p.Id != pairId && p.LocalTreeKey == dead.LocalTreeKey))
-                {
-                    // the folder access must not outlive every pair that named it; a twin still
-                    // pointing at the same tree keeps it alive for the survivor
-                    _grants.Release(dead.LocalTreeKey);
-                }
-            }
-
-            await ReloadAsync(ct);
+            await ReloadAsync(ct); // Missing simply reloads: the card's config is gone either way
         }
     }
 
