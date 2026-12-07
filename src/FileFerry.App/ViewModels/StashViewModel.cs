@@ -232,8 +232,13 @@ public sealed class StashViewModel : Mvvm.ObservableObject
                 AppStrings.StashRestoreDoneTitle, AppStrings.StashRestoreDoneBody, AppStrings.HelpOk, ct);
 
             // the restore may have buffered the origin it replaced — the fresh copy belongs
-            // on the list at once, not after the next visit
-            await LoadAsync(_pairId, ct).ConfigureAwait(false);
+            // on the list at once, not after the next visit; a departed screen is excluded
+            // by the same rule as every other tail: LoadAsync is an attach point, and waking
+            // it here would re-arm the voice Detach just silenced (its next visit reloads)
+            if (!_detached)
+            {
+                await LoadAsync(_pairId, ct).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException)
         {

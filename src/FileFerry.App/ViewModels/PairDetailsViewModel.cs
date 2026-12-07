@@ -534,7 +534,15 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
         }
         catch (Exception ex)
         {
-            // a reload that fails silently leaves the screen on stale rows with no trace
+            // the alert of a departed screen is a stranger's alert: the scheduler-bound commands
+            // (pause, save) survive Detach by design, so this reload can outlive its page - and
+            // unlike the LoadAsync tails (attach points, guarded at the call sites), ReloadAsync
+            // keeps the flag, so the silence lives right here
+            if (_detached)
+            {
+                return;
+            }
+
             await _dialogs.ShowAlertAsync(
                 AppStrings.ScreenLoadFailedTitle,
                 string.Format(AppStrings.ScreenLoadFailedBody, ex.Message),

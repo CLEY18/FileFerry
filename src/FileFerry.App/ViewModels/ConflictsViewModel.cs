@@ -226,7 +226,13 @@ public sealed class ConflictsViewModel : Mvvm.ObservableObject
         // the resolved pair needs no confirmation tap - the list itself changes and the notice
         // says what happened; dialogs stay for the outcomes that genuinely stop the user
         await _dialogs.NotifyAsync(AppStrings.ConflictResolvedBody, ct);
-        await LoadAsync(_pairId, CancellationToken.None);
+        // the tail reload belongs to the living screen only: LoadAsync is an attach point, and
+        // waking it for a departed page would re-arm the very alerts Detach just silenced
+        // (the next appearance loads anyway - the truth is in the journal, not in this cache)
+        if (!_detached)
+        {
+            await LoadAsync(_pairId, CancellationToken.None);
+        }
     }
 
     /// <summary>
@@ -276,7 +282,11 @@ public sealed class ConflictsViewModel : Mvvm.ObservableObject
         }
 
         await _dialogs.NotifyAsync(successBody, ct);
-        await LoadAsync(_pairId, CancellationToken.None);
+        // the tail reload stays with the living screen (same rule as the file resolution above)
+        if (!_detached)
+        {
+            await LoadAsync(_pairId, CancellationToken.None);
+        }
     }
 
     /// <summary>
