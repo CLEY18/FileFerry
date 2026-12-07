@@ -262,16 +262,7 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
         {
             // the flip itself runs un-cancellable: stored state and scheduler must move together
             // (a pause written but a job left behind is the half-state this split prevents)
-            var paused = !pair.Paused;
-            await _pairs.SaveAsync(pair with { Paused = paused }, CancellationToken.None);
-            if (paused)
-            {
-                await _scheduler.CancelAsync(pairId, CancellationToken.None);
-            }
-            else
-            {
-                await _scheduler.ScheduleAsync(pairId, pair.Schedule, CancellationToken.None);
-            }
+            await _editor.ApplyAsync(pair with { Paused = !pair.Paused }, CancellationToken.None); // the one save-and-re-arm orchestration (row-122)
 
             await ReloadAsync(ct);
         }

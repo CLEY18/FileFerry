@@ -22,7 +22,7 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
     private readonly IFolderPairRepository _pairs;
     private readonly INavigationService _navigation;
     private readonly IAppDialogs _dialogs;
-    private readonly ISyncScheduler _scheduler;
+    private readonly Services.PairEditor _editor; // the apply door: save plus its schedule re-arm (row-122)
     private readonly INotificationPermission _notifications;
 
     private Account? _account;
@@ -50,7 +50,7 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
         INavigationService navigation,
         IAppDialogs dialogs,
         IGeneralSettings defaults,
-        ISyncScheduler scheduler,
+        Services.PairEditor editor,
         INotificationPermission notifications)
     {
         _accounts = accounts;
@@ -59,7 +59,7 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
         _pairs = pairs;
         _navigation = navigation;
         _dialogs = dialogs;
-        _scheduler = scheduler;
+        _editor = editor;
         _notifications = notifications;
         _wifiOnly = defaults.DefaultWifiOnly;
 
@@ -500,8 +500,7 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
         IsBusy = true;
         try
         {
-            await _pairs.SaveAsync(pair, ct);
-            await _scheduler.ScheduleAsync(pair.Id, schedule, ct); // a saved pair gets its periodic run right away
+            await _editor.ApplyAsync(pair, ct); // a saved pair gets its periodic run right away (row-122: the wizard's pair is never paused, and the one orchestration says so once)
             // the saved schedule is the moment a transfer notification earns its place; the ask is
             // fire-and-forget — its dialog must never block the way back to the pair list, and a
             // refusal leaves the silent mode the app tolerates by design

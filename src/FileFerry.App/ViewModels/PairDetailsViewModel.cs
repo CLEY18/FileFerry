@@ -322,16 +322,7 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
         IsBusy = true;
         try
         {
-            await _pairs.SaveAsync(pair, ct);
-            if (pair.Paused)
-            {
-                await _scheduler.CancelAsync(pair.Id, ct);
-            }
-            else
-            {
-                await _scheduler.ScheduleAsync(pair.Id, pair.Schedule, ct);
-            }
-
+            await _editor.ApplyAsync(pair, ct); // the one save-and-re-arm orchestration (row-122)
             await ReloadAsync(ct, rebindPause: false);
         }
         finally
@@ -769,16 +760,7 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
         IsBusy = true;
         try
         {
-            await _pairs.SaveAsync(pair, ct);
-            if (pair.Paused)
-            {
-                await _scheduler.CancelAsync(pair.Id, ct);
-            }
-            else
-            {
-                await _scheduler.ScheduleAsync(pair.Id, pair.Schedule, ct);
-            }
-
+            await _editor.ApplyAsync(pair, ct); // the one save-and-re-arm orchestration (row-122)
             await ReloadAsync(ct);
         }
         finally

@@ -23,13 +23,14 @@ public enum PairEditResult
 }
 
 /// <summary>
-/// The pair's destructive doors, behind one handle: the delete and the folder rebind. Both
-/// ViewModels used to carry their own copy of these sequences word for word - two copies of a
-/// destructive sequence are one bug waiting to be edited in only one of them. The keyed run gate
-/// is taken here, before the first mutation and held across the whole sequence: a run that owns
-/// the pair owns it until its last write, and no config deletion, wipe or grant release happens
-/// under its feet. The mutations are un-cancellable by design - a half-applied delete or rebind
-/// (baseline wiped, old tree still stored) is the worst door.
+/// The pair's write doors behind one handle: the apply (save plus its schedule re-arm), the
+/// delete and the folder rebind. Both ViewModels used to carry their own copies of these
+/// sequences word for word - several copies of one orchestration are several places a fix
+/// can forget. The keyed run gate is taken by the destructive doors before the first
+/// mutation and held across the whole sequence: a run that owns the pair owns it until its
+/// last write, and no config deletion, wipe or grant release happens under its feet. The
+/// mutations are un-cancellable by design - a half-applied delete or rebind (baseline wiped,
+/// old tree still stored) is the worst door.
 /// </summary>
 public sealed class PairEditor(
     IFolderPairRepository pairs,
@@ -38,6 +39,24 @@ public sealed class PairEditor(
     IFolderGrants grants,
     PairLockRegistry locks)
 {
+    /// <summary>
+    /// Save the pair and let its background job answer the stored intent: a live pair earns
+    /// its periodic run, a paused one is taken out of the schedule. The one orchestration
+    /// every door that writes a pair walks through - the details save, the pause switches
+    /// and the wizard's creation included.
+    /// </summary>
+    public async Task ApplyAsync(FolderPair pair, CancellationToken ct)
+    {
+        await pairs.SaveAsync(pair, ct);
+        if (pair.Paused)
+        {
+            await scheduler.CancelAsync(pair.Id, ct);
+        }
+        else
+        {
+            await scheduler.ScheduleAsync(pair.Id, pair.Schedule, ct);
+        }
+    }
     /// <summary>
     /// Cancel the pair's jobs, delete the configuration, and retire the folder grant when this
     /// pair was the last to name the tree (files and stash remain - config-only delete).
@@ -102,17 +121,16 @@ public sealed class PairEditor(
             }
 
             // cancel the schedule before wiping: a periodic run must not walk into the half-changed state;
-            // the save below re-arms it for the new tree
+            // the save below re-arms it for a live pair only
             await scheduler.CancelAsync(pairId, CancellationToken.None);
             await state.ClearJournalAsync(pairId, CancellationToken.None); // resume records name paths of the old tree - dead operations after the rebind
             await state.ReplaceBaselineAsync(pairId, [], CancellationToken.None);
             await pairs.SaveAsync(pair with { LocalTreeKey = newTreeKey }, CancellationToken.None);
-            if (pair.Paused)
+            if (!pair.Paused)
             {
-                await scheduler.CancelAsync(pairId, CancellationToken.None);
-            }
-            else
-            {
+                // re-arm for the new tree; a paused pair needs nothing here - the cancel
+                // above stopped it and nothing scheduled it since, so the old repeat-cancel
+                // branch was the same dead action done twice
                 await scheduler.ScheduleAsync(pairId, pair.Schedule, CancellationToken.None);
             }
 
