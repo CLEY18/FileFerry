@@ -239,7 +239,8 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
 
         var account = accounts[0];
         var confirmed = await _dialogs.ConfirmAsync(
-            AppStrings.LogoutTitle, AppStrings.LogoutBody, AppStrings.AccountLogout, AppStrings.DialogCancel, ct);
+            AppStrings.LogoutTitle, AppStrings.LogoutBody, AppStrings.AccountLogout, AppStrings.DialogCancel,
+            ct, destructive: true); // the most destructive dialog left in the app deserves the error-tone accept
         if (!confirmed)
         {
             return;
@@ -248,7 +249,9 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
         // confirmed once, done always (the delete-pair rule): leaving the screen now silences
         // dialogs, it cannot leave an account whose secret is already gone - a cut between the
         // removal and the delete strands exactly that state, and the welcome gate stays shut
-        // while it does
+        // while it does. So the row dies first: its cascade takes the pairs and the only reader
+        // of the token ref; what follows can fail at worst into an ownerless secret - bytes
+        // without a reference, harmless next to an account that can never sign in again
 
         // cancel all pairs' background jobs while the SQLite cascade has not taken them yet
         var dyingPairs = await _pairs.ListAsync(CancellationToken.None);
@@ -257,8 +260,8 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
             await _scheduler.CancelAsync(pair.Id, CancellationToken.None);
         }
 
-        await _secrets.RemoveAsync(account.TokenRef, CancellationToken.None);
         await _accounts.DeleteAsync(account.Id, CancellationToken.None);
+        await _secrets.RemoveAsync(account.TokenRef, CancellationToken.None);
 
         // the cascade took every pair; nothing remains that could justify a held folder
         foreach (var tree in dyingPairs.Select(static p => p.LocalTreeKey).Distinct())

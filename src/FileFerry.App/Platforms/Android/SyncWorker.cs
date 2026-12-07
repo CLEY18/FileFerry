@@ -96,9 +96,21 @@ public sealed class SyncWorker : Worker
     {
         var context = ApplicationContext;
         var provider = MauiProgram.Application?.Services;
-        if (provider is null || InputData?.GetString(PairIdKey) is not { Length: > 0 } raw)
+        var raw = InputData?.GetString(PairIdKey);
+        if (string.IsNullOrEmpty(raw))
         {
-            // the app is not initialized yet / no more — a working situation, not a data fault
+            // a work spec without its pair id is a data defect, not a moment: unlimited retry
+            // with linear backoff would wake on identical input forever, so the loop ends here.
+            // The witness states the fact only - no payload ever enters the log
+            Android.Util.Log.WriteLine(Android.Util.LogPriority.Warn, "FileFerry", "sync job arrived without a pair id, not retried");
+            return ListenableWorker.Result.InvokeFailure()!;
+        }
+
+        if (provider is null)
+        {
+            // the app is not initialized yet / no more — WorkManager genuinely starts before the
+            // MAUI Application does (its provider runs before OnCreate), so this state heals:
+            // a working situation, retry is the honest answer
             return ListenableWorker.Result.InvokeRetry()!;
         }
 
