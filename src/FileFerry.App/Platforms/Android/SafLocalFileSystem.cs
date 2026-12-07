@@ -143,8 +143,12 @@ public sealed class SafLocalFileSystem : ILocalFileSystem
                 throw Fail(ErrorKind.Conflict, $"Provider refused to remove the old '{path}' to make room.");
             }
 
-            var renamed = DocumentsContract.RenameDocument(_resolver, tmpUri, path.Name)
-                          ?? throw Fail(ErrorKind.Conflict, $"Provider rejected the temporary-file rename to '{path}'.");
+            var renamed = DocumentsContract.RenameDocument(_resolver, tmpUri, path.Name);
+            if (renamed is null)
+            {
+                TryDeleteDoc(tmpUri); // no litter on this branch either - the same rule as the delete above
+                throw Fail(ErrorKind.Conflict, $"Provider rejected the temporary-file rename to '{path}'.");
+            }
             NotifyMedia(GetDocId(renamed));
             // The evidence must agree with the scan — take the provider's mtime, not UtcNow
             // (otherwise the baseline records a time SnapshotAsync can never show → eternal churn).
@@ -174,8 +178,12 @@ public sealed class SafLocalFileSystem : ILocalFileSystem
 
     /// <inheritdoc cref="ILocalFileSystem.CopyAsync" />
     /// <remarks>
-    /// SAF has no copy primitive — the source stream is pumped into a newly created target document
-    /// (the source stays untouched — a stash requirement). The target is overwritten like Plain.
+    /// SAF has no copy primitive — the source stream is pumped into a staged tmp document
+    /// (the source stays untouched — a stash requirement), then the canonical name is released and
+    /// the rename lands the copy: the WriteAsync atomicity rule, so a death mid-pump leaves a
+    /// sweeper-recognizable fragment, never a truncated file under the canonical name. The
+    /// target overwrite is stronger than Plain's FileMode.Create: a failed copy keeps the old
+    /// target whole (observed here as an improvement, not a divergence to fix).
     /// </remarks>
     public Task<Result<FileSnapshot, SyncError>> CopyAsync(RelativePath from, RelativePath to, CancellationToken ct) =>
         GuardAsync(to, () => Task.Run<Result<FileSnapshot, SyncError>>(() =>
@@ -193,32 +201,35 @@ public sealed class SafLocalFileSystem : ILocalFileSystem
             }
 
             var parentUri = DocUri(EnsureDirectory(to.Parent, ct));
-            if (target is not null && !DocumentsContract.DeleteDocument(_resolver, DocUri(target.DocId)))
-            {
-                // Plain parity is FileMode.Create - the target is overwritten - but only where the
-                // provider actually releases it: a refusal would hide the copy under a
-                // deduplicated name while the canonical one keeps the old bytes
-                throw Fail(ErrorKind.Conflict, $"Provider refused to remove the old '{to}' before the overwrite.");
-            }
-
-            var created = DocumentsContract.CreateDocument(_resolver, parentUri, "application/octet-stream", to.Name)
-                          ?? throw Fail(ErrorKind.Unknown, $"Provider refused to create '{to}'.");
+            var tmpUri = DocumentsContract.CreateDocument(
+                             _resolver, parentUri, "application/octet-stream", LocalTempNames.ForSafDocument())
+                         ?? throw Fail(ErrorKind.Unknown, $"Provider refused to create the temporary file for '{to}'.");
             long written;
             try
             {
                 using var input = _resolver.OpenInputStream(DocUri(source.DocId))
                                   ?? throw NotFound(from);
-                using var output = _resolver.OpenOutputStream(created, "w")
+                using var output = _resolver.OpenOutputStream(tmpUri, "w")
                                    ?? throw Fail(ErrorKind.Unknown, $"Provider did not open a write stream for '{to}'.");
                 written = Pump(input, output, ct);
             }
             catch (Exception)
             {
-                TryDeleteDoc(created);
+                TryDeleteDoc(tmpUri); // leave no litter; the original failure propagates upward
                 throw;
             }
 
-            NotifyMedia(GetDocId(created));
+            if (target is not null && !DocumentsContract.DeleteDocument(_resolver, DocUri(target.DocId)))
+            {
+                // the old document still holds the name: the rename would bury the new bytes under
+                // a deduplicated one, and the read-back below would certify the old file as the copy
+                TryDeleteDoc(tmpUri); // the staged bytes have no honest home left
+                throw Fail(ErrorKind.Conflict, $"Provider refused to remove the old '{to}' to make room.");
+            }
+
+            var renamed = DocumentsContract.RenameDocument(_resolver, tmpUri, to.Name)
+                          ?? throw Fail(ErrorKind.Conflict, $"Provider rejected the temporary-file rename to '{to}'.");
+            NotifyMedia(GetDocId(renamed));
             // evidence as the provider sees the fresh copy (same rule as WriteAsync: the baseline
             // must record a time the scan can actually show, or every next run sees a phantom change)
             var fresh = Resolve(to, ct);
