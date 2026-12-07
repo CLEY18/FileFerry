@@ -162,7 +162,7 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
         try
         {
             ApplyThemeSelection();
-            DefaultIntervalText = ScheduleLabel(_settings.DefaultSchedule);
+            DefaultIntervalText = ChoiceOption.LabelOf(_settings.DefaultSchedule);
             _wifiOnlyDefault = _settings.DefaultWifiOnly;
             Raise(nameof(WifiOnlyDefault));
             BatteryStatusText = _battery.IsIgnored ? AppStrings.BatteryIgnored : AppStrings.BatteryNotIgnored;
@@ -274,9 +274,4 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
         await _navigation.GoAsync(AppShell.PairListRoute, ct); // the ride home still belongs to the screen
     }
 
-    /// <summary>
-    /// Schedule label — the chip vocabulary shared with the wizard chips.
-    /// </summary>
-    private static string ScheduleLabel(SyncSchedule schedule) =>
-        ChoiceOption.KnownSchedules().First(k => k.Value == schedule).Label;
 }

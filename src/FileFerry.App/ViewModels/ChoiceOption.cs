@@ -44,4 +44,15 @@ public sealed class ChoiceOption : OptionChip
 
         return -1;
     }
+
+    /// <summary>
+    /// The chip label of a schedule — one vocabulary for every screen (details, settings).
+    /// A value outside the chips (only a stored config can reach it) answers by its own name:
+    /// a label row never crashes on what it cannot name.
+    /// </summary>
+    public static string LabelOf(SyncSchedule value)
+    {
+        var i = IndexOf(value);
+        return i >= 0 ? KnownSchedules()[i].Label : value.ToString();
+    }
 }

@@ -93,12 +93,18 @@ public sealed class SyncStatusBadge : ContentView
     }
 
     /// <summary>
+    /// The spec's no-background marker (the token name the equality checks): a Success chip
+    /// carries the glyph bare, no tonal pill.
+    /// </summary>
+    private const string NoBackground = "Transparent";
+
+    /// <summary>
     /// Status: background token, glyph, glyph-color token.
     /// </summary>
     private static (string Background, string Glyph, string GlyphColor) SpecFor(ViewModels.PairStatus status) => status switch
     {
         ViewModels.PairStatus.Syncing => ("PrimaryContainer", GlyphMapping.Sync, "PrimaryText"),
-        ViewModels.PairStatus.Success => ("Transparent", GlyphMapping.CheckCircle, "StatusSuccess"),
+        ViewModels.PairStatus.Success => (NoBackground, GlyphMapping.CheckCircle, "StatusSuccess"),
         ViewModels.PairStatus.Conflict => ("StatusWarningContainer", GlyphMapping.Merge, "StatusWarning"),
         ViewModels.PairStatus.Error => ("StatusErrorContainer", GlyphMapping.Error, "StatusError"),
         ViewModels.PairStatus.Offline => ("SurfaceVariant", GlyphMapping.CloudOff, "TextSecondary"),
@@ -106,12 +112,12 @@ public sealed class SyncStatusBadge : ContentView
     };
 
     /// <summary>
-    /// Applies the status; "Transparent" means no background (Success).
+    /// Applies the status; the no-background marker means a bare chip (Success).
     /// </summary>
     private void Apply()
     {
         var (background, glyph, glyphColor) = SpecFor(State);
-        var tonal = background != "Transparent";
+        var tonal = background != NoBackground;
         _border.BackgroundColor = tonal ? Token(background) : Colors.Transparent;
         // A tonal pill needs inner breathing room; a bare chip must sit flush with the
         // surrounding text column — without a visible background its horizontal padding

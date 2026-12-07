@@ -134,7 +134,7 @@ public sealed class LogViewModel : Mvvm.ObservableObject
             string.IsNullOrWhiteSpace(pair.DisplayName) ? pair.RemoteRootPath : pair.DisplayName,
             JournalPhrases.Render(e),
             JournalEventRow.ColorTokenFor(e.Outcome))
-        { Conflict = ConflictEvents.IsConflictRow(e) };
+        { Conflict = ConflictEvents.IsConflictRow(e), IsError = e.Outcome == SyncEventOutcome.Error };
 
     /// <summary>
     /// Rebuilds the list for a filter (freshest on top — _allRows is already time-ordered).
@@ -144,7 +144,7 @@ public sealed class LogViewModel : Mvvm.ObservableObject
         var filtered = key switch
         {
             WarningKey => _allRows.Where(r => r.Conflict).ToList(), // the shared rule, not the color
-            ErrorKey => _allRows.Where(r => r.ColorToken == "StatusError").ToList(),
+            ErrorKey => _allRows.Where(r => r.IsError).ToList(), // the outcome itself, not the token it wears
             _ => _allRows.ToList(),
         };
 

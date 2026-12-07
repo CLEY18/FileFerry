@@ -575,7 +575,7 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
         var localName = FolderPair.LocalFolderName(pair.LocalTreeKey);
         LocalLine = $"{AppStrings.PairCardLocalPrefix} › {(localName.Length > 0 ? localName : pair.DisplayName)}";
 
-        IntervalValue = ScheduleLabel(pair.Schedule);
+        IntervalValue = ChoiceOption.LabelOf(pair.Schedule);
         if (rebindPause)
         {
             _pauseSync = pair.Paused; // system load, not a user change — no write-back
@@ -645,12 +645,6 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
         SyncRunOutcome.Failed => AppStrings.OutcomeFailed,
         _ => AppStrings.OutcomeCancelled,
     };
-
-    /// <summary>
-    /// Interval label — the same one the wizard chips use (vocabulary consistency).
-    /// </summary>
-    private static string ScheduleLabel(SyncSchedule schedule) =>
-        ChoiceOption.KnownSchedules().First(k => k.Value == schedule).Label;
 
     /// <summary>
     /// Navigation to a section screen with the pair id in the query.

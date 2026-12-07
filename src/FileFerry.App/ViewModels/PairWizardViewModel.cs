@@ -30,6 +30,8 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
     private bool _rootLoaded; // initialization means "the root level painted": a half-cancelled
                               // or failed first load leaves nothing to keep, and the next
                               // appearance retries - the promise the page comment already makes
+    private const double StepDotActive = 1;
+    private const double StepDotDim = 0.35;
     private RemotePath _current = RemotePath.Root;
     private RemotePath? _chosenRemote;
     private PickedFolder? _local;
@@ -231,13 +233,13 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
     public string StepCaption => string.Format(AppStrings.WizardStepOf, Step);
 
     /// <summary>
-    /// Opacity of indicator dot 1 (1.0 active / 0.35 inactive).
+    /// Opacity of indicator dot 1 (active step full, the others dimmed).
     /// </summary>
-    public double Dot1Opacity => Step == 1 ? 1 : 0.35;
+    public double Dot1Opacity => Step == 1 ? StepDotActive : StepDotDim;
 
-    public double Dot2Opacity => Step == 2 ? 1 : 0.35;
+    public double Dot2Opacity => Step == 2 ? StepDotActive : StepDotDim;
 
-    public double Dot3Opacity => Step == 3 ? 1 : 0.35;
+    public double Dot3Opacity => Step == 3 ? StepDotActive : StepDotDim;
 
     /// <summary>
     /// Step 1 section (remote browser) is visible.

@@ -1,7 +1,7 @@
 namespace FileFerry.App.ViewModels;
 
 /// <summary>
-/// Row of the global log global log: time · pair · event message.
+/// Row of the global log: time · pair · event message.
 /// "12↑ 3↓"-style direction counters need enriched engine events —
 /// v1 shows the event text; color by outcome is never the only signal.
 /// </summary>
@@ -16,6 +16,12 @@ public sealed record LogRow(string Time, string PairName, string Text, string Co
     /// the conflicts chip filters on the same rule the counters count, never on the color.
     /// </summary>
     public bool Conflict { get; init; }
+
+    /// <summary>
+    /// Whether the event's outcome is Error — the error filter's semantic anchor: filters
+    /// read what an event is, never the color token it happens to wear (row-112 doctrine).
+    /// </summary>
+    public bool IsError { get; init; }
 
     /// <summary>
     /// TalkBack description: the row is a single focus element.

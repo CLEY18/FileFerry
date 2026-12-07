@@ -3,7 +3,6 @@ using FileFerry.App.Resources;
 using FileFerry.App.Services;
 using FileFerry.Core.Domain;
 using FileFerry.Core.Ports;
-using FileFerry.Data.Sqlite;
 
 namespace FileFerry.App.ViewModels;
 
