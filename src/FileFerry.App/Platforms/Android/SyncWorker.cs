@@ -52,7 +52,12 @@ public sealed class SyncWorker : Worker
         }
         catch (OperationCanceledException)
         {
-            // scheduler/UI stop — the run journal is already consistent, no retry needed
+            // scheduler/UI stop — the run journal is already consistent, no retry needed.
+            // A witness goes to the log: on Android 14+ the system also stops a dataSync
+            // foreground around its quota, and this stop arrives exactly like the user's -
+            // without the line, the two are indistinguishable after the fact
+            Android.Util.Log.WriteLine(Android.Util.LogPriority.Warn, "FileFerry",
+                "sync job stopped before completing (user pause or system reclaim - Android 14 dataSync quota arrives here too)");
             return ListenableWorker.Result.InvokeSuccess()!;
         }
         catch (Exception ex)

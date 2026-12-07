@@ -28,6 +28,7 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
 
     private string _defaultIntervalText = string.Empty;
     private bool _wifiOnlyDefault;
+    private bool _detached; // the departure the revert alert must read: the setting stays, the departed screen's voice goes
     private string _batteryStatusText = string.Empty;
     private string _accountLine = AppStrings.AccountChipEmpty;
 
@@ -111,8 +112,36 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
         {
             if (Set(ref _wifiOnlyDefault, value))
             {
-                _ = _settings.SetDefaultWifiOnlyAsync(value, CancellationToken.None);
+                _ = SaveWifiOnlyDefaultAsync(value);
             }
+        }
+    }
+
+    /// <summary>
+    /// The switch's write door, guarded to no-throw (its task is unobserved by contract): the
+    /// store either takes the new default or the switch moves back to the stored truth with a
+    /// word of explanation - a switch glowing a lie would sign every future pair to a promise
+    /// the store never made (the pause switch's doctrine, row-123).
+    /// </summary>
+    private async Task SaveWifiOnlyDefaultAsync(bool value)
+    {
+        try
+        {
+            await _settings.SetDefaultWifiOnlyAsync(value, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            await Application.Current!.Dispatcher.DispatchAsync(async () =>
+            {
+                Set(ref _wifiOnlyDefault, _settings.DefaultWifiOnly); // back to what the store actually keeps
+
+                if (!_detached)
+                {
+                    var reason = Services.ErrorUi.Describe(
+                        Core.Domain.SyncError.Of(Core.Domain.ErrorKind.Unknown, ex.Message));
+                    await _dialogs.ShowAlertAsync(AppStrings.ErrorAlertTitle, reason, AppStrings.HelpOk, CancellationToken.None);
+                }
+            });
         }
     }
 
@@ -159,6 +188,7 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
     /// </summary>
     public async Task RefreshAsync(CancellationToken ct)
     {
+        _detached = false; // this is the attach point: an appearing settings screen is alive again
         try
         {
             ApplyThemeSelection();
@@ -193,6 +223,7 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
     /// </summary>
     public void Detach()
     {
+        _detached = true; // the departed settings screen hears no revert alert (row-123)
         LogoutCommand.Cancel();
         ChangeDefaultIntervalCommand.Cancel();
     }
