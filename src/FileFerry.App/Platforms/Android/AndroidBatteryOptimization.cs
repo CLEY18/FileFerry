@@ -49,10 +49,11 @@ public sealed class AndroidBatteryOptimization : IBatteryOptimization
 
     /// <summary>
     /// Starting from a non-Activity context requires NEW_TASK — a platform requirement.
+    /// No category: the settings activities behind both actions declare DEFAULT only, and an
+    /// intent may carry no category the filter lacks — adding one made both unresolvable.
     /// </summary>
     private static void Start(Context context, Intent intent)
     {
-        intent.AddCategory(Intent.CategoryLauncher);
         intent.AddFlags(ActivityFlags.NewTask);
         context.StartActivity(intent);
     }
