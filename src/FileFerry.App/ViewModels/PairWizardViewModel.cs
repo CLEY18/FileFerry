@@ -27,6 +27,9 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
 
     private Account? _account;
     private IRemoteBrowser? _browser;
+    private bool _rootLoaded; // initialization means "the root level painted": a half-cancelled
+                              // or failed first load leaves nothing to keep, and the next
+                              // appearance retries - the promise the page comment already makes
     private RemotePath _current = RemotePath.Root;
     private RemotePath? _chosenRemote;
     private PickedFolder? _local;
@@ -263,9 +266,9 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
     public async Task LoadAsync(CancellationToken ct)
     {
         _detached = false; // this is the attach point: an appearing wizard is alive again
-        if (_browser is not null)
+        if (_rootLoaded)
         {
-            return; // already initialized — OnAppearing may fire more than once
+            return; // the first level already painted — OnAppearing may fire more than once
         }
 
         IsBusy = true;
@@ -288,8 +291,8 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
             }
 
             _account = list[0]; // v1: a single account
-            _browser = _storeFactory.CreateBrowser(_account);
-            await LoadFolderAsync(RemotePath.Root, ct);
+            _browser ??= _storeFactory.CreateBrowser(_account); // a retry reuses the browser, it never re-signs anything
+            _rootLoaded = await LoadFolderAsync(RemotePath.Root, ct);
         }
         catch (OperationCanceledException)
         {
@@ -310,16 +313,19 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
 
     /// <summary>
     /// PROPFIND of one level → directory rows (sorted by name); failures go inline.
+    /// Answers whether the level actually painted — LoadAsync counts the wizard initialized
+    /// only when there is something to keep.
     /// </summary>
-    private async Task LoadFolderAsync(RemotePath folder, CancellationToken ct)
+    private async Task<bool> LoadFolderAsync(RemotePath folder, CancellationToken ct)
     {
         if (_browser is null)
         {
-            return;
+            return false;
         }
 
         IsBusy = true;
         ErrorText = null;
+        var painted = false;
         try
         {
             var listed = await _browser.ListAsync(folder, ct);
@@ -349,11 +355,14 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
                 Raise(nameof(Current));
                 RaiseStep();
                 RaisePrimary();
+                painted = true;
             });
+            return painted;
         }
         catch (OperationCanceledException)
         {
             // The wizard was closed — the state is no longer needed.
+            return false;
         }
         finally
         {
