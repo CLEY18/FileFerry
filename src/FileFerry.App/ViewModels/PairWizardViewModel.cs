@@ -540,7 +540,13 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
     /// that work belongs to the configuration, not to a page - but no late list, folder pick,
     /// notice or navigation comes from a screen nobody is on.
     /// </summary>
-    public void Detach() => _detached = true;
+    public void Detach()
+    {
+        _detached = true;
+        UpCommand.Cancel();
+        PickLocalCommand.Cancel();
+        PrimaryCommand.Cancel();
+    }
 
     /// <summary>
     /// Re-raises the step's derived properties.

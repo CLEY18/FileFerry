@@ -135,6 +135,11 @@ public sealed class StashViewModel : Mvvm.ObservableObject
 
             await Application.Current!.Dispatcher.DispatchAsync(() =>
             {
+                if (_detached)
+                {
+                    return; // a read that landed after the departure paints no gone screen
+                }
+
                 Items.Clear();
                 foreach (var row in rows)
                 {
