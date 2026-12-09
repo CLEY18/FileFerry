@@ -16,33 +16,16 @@
          symbol set the icon font is cut from (its license note covers derivatives); the drawer ships a
          light and a dark polarity so the rows stay readable on both surfaces.
          The row template replaces the platform default only to tighten the icon-to-label gap to the
-         design's row spacing; the selected row keeps the state-driven tint, bound to the selected
-         token of each polarity so it follows light/dark changes.-->
+         design's row spacing. The selected row paints itself from the live Selected token
+         (FlyoutRow): the theme service resolves light, dark and palette into that one key, so the
+         drawer shares the app's single palette instead of freezing one resolution at load.-->
     <Shell.ItemTemplate>
         <DataTemplate>
-            <Grid
+            <tok:FlyoutRow
                 x:DataType="ShellItem"
                 Padding="{x:Static tok:DesignTokens.FlyoutItemPadding}"
                 ColumnDefinitions="24,*"
                 ColumnSpacing="{x:Static tok:DesignTokens.Space12}">
-                <VisualStateManager.VisualStateGroups>
-                    <VisualStateGroupList>
-                        <VisualStateGroup x:Name="CommonStates">
-                            <VisualState x:Name="Normal" />
-                            <VisualState x:Name="Selected">
-                                <VisualState.Setters>
-                                    <Setter Property="BackgroundColor">
-                                        <Setter.Value>
-                                            <AppThemeBinding
-                                                Light="{StaticResource Selected}"
-                                                Dark="{StaticResource SelectedDark}" />
-                                        </Setter.Value>
-                                    </Setter>
-                                </VisualState.Setters>
-                            </VisualState>
-                        </VisualStateGroup>
-                    </VisualStateGroupList>
-                </VisualStateManager.VisualStateGroups>
                 <Image
                     WidthRequest="24"
                     HeightRequest="24"
@@ -52,7 +35,7 @@
                     Grid.Column="1"
                     Text="{Binding Title}"
                     VerticalOptions="Center" />
-            </Grid>
+            </tok:FlyoutRow>
         </DataTemplate>
     </Shell.ItemTemplate>
     <Shell.FlyoutHeaderTemplate>
