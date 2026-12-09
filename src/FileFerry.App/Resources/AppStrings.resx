@@ -16,7 +16,7 @@
   <data name="WelcomeManualIp" xml:space="preserve"><value>Enter the IP manually</value></data>
   <data name="SettingsTitle" xml:space="preserve"><value>Settings</value></data>
   <data name="ScreenLoadFailedTitle" xml:space="preserve"><value>Couldn't load the data</value></data>
-  <data name="ScreenLoadFailedBody" xml:space="preserve"><value>The screen still shows the previous data. {0}</value></data>
+  <data name="ScreenLoadFailedBody" xml:space="preserve"><value>The screen still shows the previous data.</value></data>
   <data name="ErrorHostInvalid" xml:space="preserve"><value>The server address doesn't look valid. Check it and try again.</value></data>
   <data name="WelcomeCleartextTitle" xml:space="preserve"><value>Connect without encryption?</value></data>
   <data name="WelcomeCleartextBody" xml:space="preserve"><value>Your sign-in and every sync run would cross the network in plain text. Continue only on a network you trust.</value></data>
@@ -70,7 +70,7 @@
   <data name="WizardCreatePair" xml:space="preserve"><value>Create pair</value></data>
   <data name="WizardNoAccountTitle" xml:space="preserve"><value>No server connected</value></data>
   <data name="WizardNoAccountBody" xml:space="preserve"><value>Connect your server on the welcome screen first.</value></data>
-  <data name="WizardLoadFailed" xml:space="preserve"><value>Couldn't open the folder. {0}</value></data>
+  <data name="WizardLoadFailed" xml:space="preserve"><value>Couldn't open the folder.</value></data>
   <data name="WizardIncomplete" xml:space="preserve"><value>Some steps are still empty — go back and choose the folders.</value></data>
   <data name="WizardPickLocalButton" xml:space="preserve"><value>Choose a device folder</value></data>
   <data name="WizardPickLocalHint" xml:space="preserve"><value>FileFerry will only see files inside the chosen folder.</value></data>

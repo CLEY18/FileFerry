@@ -20,6 +20,7 @@ public sealed class StashViewModel : Mvvm.ObservableObject
     private readonly IStashRepository _stash;
     private readonly IClock _clock;
     private readonly IAppDialogs _dialogs;
+    private readonly Services.Diagnostics _diag;
     private readonly StashPolicyOptions _options;
     private readonly ISyncScopeFactory _scopes;
     private readonly IStashPolicy _stashPolicy;
@@ -34,6 +35,7 @@ public sealed class StashViewModel : Mvvm.ObservableObject
         IStashRepository stash,
         IClock clock,
         IAppDialogs dialogs,
+        Services.Diagnostics diag,
         StashPolicyOptions options,
         ISyncScopeFactory scopes,
         IStashPolicy stashPolicy,
@@ -43,6 +45,7 @@ public sealed class StashViewModel : Mvvm.ObservableObject
         _stash = stash;
         _clock = clock;
         _dialogs = dialogs;
+        _diag = diag;
         _options = options;
         _scopes = scopes;
         _stashPolicy = stashPolicy;
@@ -153,9 +156,10 @@ public sealed class StashViewModel : Mvvm.ObservableObject
                 return; // the alert of a departed buffer is a stranger's alert
             }
 
+            _diag.Note("Stash", ex); // the safe line stays on screen, the witness goes to the store
             await _dialogs.ShowAlertAsync(
                 AppStrings.ScreenLoadFailedTitle,
-                string.Format(AppStrings.ScreenLoadFailedBody, ex.Message),
+                AppStrings.ScreenLoadFailedBody,
                 AppStrings.HelpOk,
                 CancellationToken.None);
         }
@@ -212,7 +216,7 @@ public sealed class StashViewModel : Mvvm.ObservableObject
                 if (opened.IsFailure)
                 {
                     await _dialogs.ShowAlertAsync(
-                        AppStrings.StashRestoreFailedTitle, Services.ErrorUi.Describe(opened.Error), AppStrings.HelpOk, ct);
+                        AppStrings.StashRestoreFailedTitle, _diag.Describe("Stash", opened.Error), AppStrings.HelpOk, ct);
                     return;
                 }
 
@@ -223,7 +227,7 @@ public sealed class StashViewModel : Mvvm.ObservableObject
                 if (copied.IsFailure)
                 {
                     await _dialogs.ShowAlertAsync(
-                        AppStrings.StashRestoreFailedTitle, Services.ErrorUi.Describe(copied.Error), AppStrings.HelpOk, ct);
+                        AppStrings.StashRestoreFailedTitle, _diag.Describe("Stash", copied.Error), AppStrings.HelpOk, ct);
                     return;
                 }
             }

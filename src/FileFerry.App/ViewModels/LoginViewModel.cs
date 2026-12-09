@@ -19,6 +19,7 @@ public sealed class LoginViewModel : Mvvm.ObservableObject
     private readonly ISecretStore _secrets;
     private readonly DatabaseInitializer _database;
     private readonly INavigationService _navigation;
+    private readonly Services.Diagnostics _diag;
     private string _title = AppStrings.LoginTitle;
     private string _loginUrl = string.Empty;
     private bool _isWaiting;
@@ -31,7 +32,8 @@ public sealed class LoginViewModel : Mvvm.ObservableObject
         IAccountRepository accounts,
         ISecretStore secrets,
         DatabaseInitializer database,
-        INavigationService navigation)
+        INavigationService navigation,
+        Services.Diagnostics diag)
     {
         _loginFlow = loginFlow;
         _session = session;
@@ -39,6 +41,7 @@ public sealed class LoginViewModel : Mvvm.ObservableObject
         _secrets = secrets;
         _database = database;
         _navigation = navigation;
+        _diag = diag;
         CloseCommand = new Mvvm.AsyncRelayCommand(ct =>
         {
             _pollCommand?.Cancel();
@@ -142,7 +145,7 @@ public sealed class LoginViewModel : Mvvm.ObservableObject
                 }
                 else
                 {
-                    ErrorText = Services.ErrorUi.Describe(done.Error);
+                    ErrorText = _diag.Describe("Login", done.Error);
                 }
             });
         }

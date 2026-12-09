@@ -22,6 +22,7 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
     private readonly IFolderPairRepository _pairs;
     private readonly INavigationService _navigation;
     private readonly IAppDialogs _dialogs;
+    private readonly Services.Diagnostics _diag;
     private readonly Services.PairEditor _editor; // the apply door: save plus its schedule re-arm (row-122)
     private readonly INotificationPermission _notifications;
 
@@ -49,6 +50,7 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
         IFolderPairRepository pairs,
         INavigationService navigation,
         IAppDialogs dialogs,
+        Services.Diagnostics diag,
         IGeneralSettings defaults,
         Services.PairEditor editor,
         INotificationPermission notifications)
@@ -59,6 +61,7 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
         _pairs = pairs;
         _navigation = navigation;
         _dialogs = dialogs;
+        _diag = diag;
         _editor = editor;
         _notifications = notifications;
         _wifiOnly = defaults.DefaultWifiOnly;
@@ -304,8 +307,9 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
         {
             // The code-behind calls LoadAsync fire-and-forget, so an unexpected failure
             // must surface inline — otherwise the wizard silently shows an empty list.
+            _diag.Note("PairWizard", ex); // the screen gets the frame, the store gets the text
             await Application.Current!.Dispatcher.DispatchAsync(() =>
-                ErrorText = string.Format(AppStrings.WizardLoadFailed, ex.Message));
+                ErrorText = AppStrings.WizardLoadFailed);
         }
         finally
         {
@@ -340,7 +344,8 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
 
                 if (listed.IsFailure)
                 {
-                    ErrorText = string.Format(AppStrings.WizardLoadFailed, Services.ErrorUi.Describe(listed.Error));
+                    _diag.Note("PairWizard", listed.Error.Message);
+                    ErrorText = AppStrings.WizardLoadFailed;
                     return;
                 }
 
@@ -429,8 +434,9 @@ public sealed class PairWizardViewModel : Mvvm.ObservableObject
         {
             // a launcher that faulted the pick (a broken grant, a ROM edge) reads on the screen's
             // own error line - the answer the process used to miss by dying
+            _diag.Note("PairWizard", ex);
             await Application.Current!.Dispatcher.DispatchAsync(
-                () => ErrorText = string.Format(AppStrings.WizardLoadFailed, ex.Message));
+                () => ErrorText = AppStrings.WizardLoadFailed);
         }
         finally
         {

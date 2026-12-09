@@ -82,6 +82,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<ISyncStateRepository, SqliteSyncStateRepository>();
         builder.Services.AddSingleton<IStashRepository, SqliteStashRepository>();
         builder.Services.AddSingleton<IAppIssueLog, SqliteAppIssueLog>(); // the app's own bounded problem log (row-129)
+        builder.Services.AddSingleton<Services.Diagnostics>(); // the failure seam: safe line to the screen, witness to the store
         builder.Services.AddSingleton<ISecretStore, AndroidKeystoreSecretStore>();
 
         // Login Flow v2: one HttpClient per app — connection pooling is the correct behavior.

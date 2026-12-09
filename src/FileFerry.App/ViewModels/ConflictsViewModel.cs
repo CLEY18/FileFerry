@@ -20,16 +20,18 @@ public sealed class ConflictsViewModel : Mvvm.ObservableObject
     private readonly ISyncStateRepository _state;
     private readonly IClock _clock;
     private readonly IAppDialogs _dialogs;
+    private readonly Services.Diagnostics _diag;
     private readonly SyncRun _syncRun;
     private Guid _pairId;
     private bool _isEmpty = true;
     private bool _detached; // the departure the resolutions must read: work stays, the screen's voice goes
 
-    public ConflictsViewModel(ISyncStateRepository state, IClock clock, IAppDialogs dialogs, SyncRun syncRun)
+    public ConflictsViewModel(ISyncStateRepository state, IClock clock, IAppDialogs dialogs, Services.Diagnostics diag, SyncRun syncRun)
     {
         _state = state;
         _clock = clock;
         _dialogs = dialogs;
+        _diag = diag;
         _syncRun = syncRun;
 
         KeepServerCommand = new Mvvm.AsyncRelayCommand(
@@ -167,9 +169,10 @@ public sealed class ConflictsViewModel : Mvvm.ObservableObject
             }
 
             // a reload that fails silently leaves the conflict list on stale rows with no trace
+            _diag.Note("Conflicts", ex); // the safe line stays on screen, the witness goes to the store
             await _dialogs.ShowAlertAsync(
                 AppStrings.ScreenLoadFailedTitle,
-                string.Format(AppStrings.ScreenLoadFailedBody, ex.Message),
+                AppStrings.ScreenLoadFailedBody,
                 AppStrings.HelpOk,
                 CancellationToken.None);
         }
@@ -212,7 +215,7 @@ public sealed class ConflictsViewModel : Mvvm.ObservableObject
         if (result.IsFailure)
         {
             await _dialogs.ShowAlertAsync(
-                AppStrings.ConflictResolveFailedTitle, Services.ErrorUi.Describe(result.Error), AppStrings.HelpOk, ct);
+                AppStrings.ConflictResolveFailedTitle, _diag.Describe("Conflicts", result.Error), AppStrings.HelpOk, ct);
             return;
         }
 
@@ -270,7 +273,7 @@ public sealed class ConflictsViewModel : Mvvm.ObservableObject
         if (result.IsFailure)
         {
             await _dialogs.ShowAlertAsync(
-                AppStrings.ConflictResolveFailedTitle, Services.ErrorUi.Describe(result.Error), AppStrings.HelpOk, ct);
+                AppStrings.ConflictResolveFailedTitle, _diag.Describe("Conflicts", result.Error), AppStrings.HelpOk, ct);
             return;
         }
 

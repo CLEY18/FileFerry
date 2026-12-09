@@ -20,6 +20,7 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
     private readonly ISyncStateRepository _state;
     private readonly INavigationService _navigation;
     private readonly IAppDialogs _dialogs;
+    private readonly Services.Diagnostics _diag;
     private readonly ISyncScheduler _scheduler;
     private readonly SyncStatusService _status;
     private readonly HashSet<Guid> _running = []; // pairs with an active run per the hub's last event
@@ -37,6 +38,7 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
         ISyncStateRepository state,
         INavigationService navigation,
         IAppDialogs dialogs,
+        Services.Diagnostics diag,
         ISyncScheduler scheduler,
         SyncStatusService status,
         WelcomeGate gate,
@@ -47,6 +49,8 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
         _state = state;
         _navigation = navigation;
         _dialogs = dialogs;
+        _diag = diag;
+        _diag = diag;
         _scheduler = scheduler;
         _status = status;
         _gate = gate;
@@ -207,9 +211,10 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
             }
 
             // a reload that fails silently leaves the list on stale cards with no trace
+            _diag.Note("PairList", ex); // the safe line stays on screen, the witness goes to the store
             await _dialogs.ShowAlertAsync(
                 AppStrings.ScreenLoadFailedTitle,
-                string.Format(AppStrings.ScreenLoadFailedBody, ex.Message),
+                AppStrings.ScreenLoadFailedBody,
                 AppStrings.HelpOk,
                 CancellationToken.None);
         }

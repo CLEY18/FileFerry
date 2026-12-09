@@ -16,7 +16,7 @@
   <data name="WelcomeManualIp" xml:space="preserve"><value>Ввести IP вручну</value></data>
   <data name="SettingsTitle" xml:space="preserve"><value>Налаштування</value></data>
   <data name="ScreenLoadFailedTitle" xml:space="preserve"><value>Не вдалося завантажити дані</value></data>
-  <data name="ScreenLoadFailedBody" xml:space="preserve"><value>Екран досі показує попередні дані. {0}</value></data>
+  <data name="ScreenLoadFailedBody" xml:space="preserve"><value>Екран досі показує попередні дані.</value></data>
   <data name="ErrorHostInvalid" xml:space="preserve"><value>Адреса сервера виглядає недійсною. Перевірте її й спробуйте ще раз.</value></data>
   <data name="WelcomeCleartextTitle" xml:space="preserve"><value>Під'єднатися без шифрування?</value></data>
   <data name="WelcomeCleartextBody" xml:space="preserve"><value>Ваш вхід і кожен прогін синхронізації йтимуть мережею відкритим текстом. Продовжуйте лише в мережі, якій довіряєте.</value></data>
@@ -70,7 +70,7 @@
   <data name="WizardCreatePair" xml:space="preserve"><value>Створити пару</value></data>
   <data name="WizardNoAccountTitle" xml:space="preserve"><value>Сервер не підключено</value></data>
   <data name="WizardNoAccountBody" xml:space="preserve"><value>Спочатку підключіть сервер на екрані вітання.</value></data>
-  <data name="WizardLoadFailed" xml:space="preserve"><value>Не вдалося відкрити папку. {0}</value></data>
+  <data name="WizardLoadFailed" xml:space="preserve"><value>Не вдалося відкрити папку.</value></data>
   <data name="WizardIncomplete" xml:space="preserve"><value>Не всі кроки заповнено — поверніться й виберіть папки.</value></data>
   <data name="WizardPickLocalButton" xml:space="preserve"><value>Вибрати папку на пристрої</value></data>
   <data name="WizardPickLocalHint" xml:space="preserve"><value>FileFerry бачитиме файли лише у вибраній папці.</value></data>

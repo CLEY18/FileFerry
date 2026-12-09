@@ -23,6 +23,7 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
     private readonly ISecretStore _secrets;
     private readonly INavigationService _navigation;
     private readonly IAppDialogs _dialogs;
+    private readonly Services.Diagnostics _diag;
     private readonly ISyncScheduler _scheduler;
     private readonly Services.IFolderGrants _grants;
 
@@ -41,6 +42,7 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
         ISecretStore secrets,
         INavigationService navigation,
         IAppDialogs dialogs,
+        Services.Diagnostics diag,
         ISyncScheduler scheduler,
         Services.IFolderGrants grants)
     {
@@ -52,6 +54,7 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
         _secrets = secrets;
         _navigation = navigation;
         _dialogs = dialogs;
+        _diag = diag;
         _scheduler = scheduler;
         _grants = grants;
 
@@ -137,6 +140,7 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
 
                 if (!_detached)
                 {
+                    _diag.Note("Settings", ex); // the switch reverted; the reason rides the store, not the dialog
                     var reason = Services.ErrorUi.Describe(
                         Core.Domain.SyncError.Of(Core.Domain.ErrorKind.Unknown, ex.Message));
                     await _dialogs.ShowAlertAsync(AppStrings.ErrorAlertTitle, reason, AppStrings.HelpOk, CancellationToken.None);
@@ -208,9 +212,10 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
         catch (Exception ex)
         {
             // a reload that fails silently leaves the screen on stale values with no trace
+            _diag.Note("Settings", ex); // the safe line stays on screen, the witness goes to the store
             await _dialogs.ShowAlertAsync(
                 AppStrings.ScreenLoadFailedTitle,
-                string.Format(AppStrings.ScreenLoadFailedBody, ex.Message),
+                AppStrings.ScreenLoadFailedBody,
                 AppStrings.HelpOk,
                 CancellationToken.None);
         }

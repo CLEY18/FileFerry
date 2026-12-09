@@ -16,6 +16,7 @@ public sealed class WelcomeViewModel : Mvvm.ObservableObject
     private readonly LoginSession _session;
     private readonly INavigationService _navigation;
     private readonly IAppDialogs _dialogs;
+    private readonly Services.Diagnostics _diag;
     private string _host = string.Empty;
     private bool _isBusy;
     private bool _showManualIp;
@@ -23,12 +24,13 @@ public sealed class WelcomeViewModel : Mvvm.ObservableObject
     private string? _errorText;
     private bool _detached; // the departure the connect result must read: a late answer navigates no stranger's screen
 
-    public WelcomeViewModel(ILoginFlow loginFlow, LoginSession session, INavigationService navigation, IAppDialogs dialogs)
+    public WelcomeViewModel(ILoginFlow loginFlow, LoginSession session, INavigationService navigation, IAppDialogs dialogs, Services.Diagnostics diag)
     {
         _loginFlow = loginFlow;
         _session = session;
         _navigation = navigation;
         _dialogs = dialogs;
+        _diag = diag;
         ConnectCommand = new Mvvm.AsyncRelayCommand(ConnectAsync, () => !IsBusy);
         UseManualIpCommand = new Mvvm.AsyncRelayCommand(ct =>
         {
@@ -155,7 +157,7 @@ public sealed class WelcomeViewModel : Mvvm.ObservableObject
                     return _navigation.GoAsync(AppShell.LoginRoute, ct);
                 }
 
-                ErrorText = Services.ErrorUi.Describe(started.Error);
+                ErrorText = _diag.Describe("Welcome", started.Error);
                 ShowManualIp = started.Error.Kind is Core.Domain.ErrorKind.ServerGone or Core.Domain.ErrorKind.Network;
                 return Task.CompletedTask;
             });

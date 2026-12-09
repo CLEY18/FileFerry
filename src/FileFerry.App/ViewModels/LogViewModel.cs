@@ -26,16 +26,18 @@ public sealed class LogViewModel : Mvvm.ObservableObject
     private readonly ISyncStateRepository _state;
     private readonly IAppIssueLog _issues;
     private readonly IAppDialogs _dialogs;
+    private readonly Services.Diagnostics _diag;
     private IReadOnlyList<LogRow> _allRows = [];
     private bool _isEmpty = true;
     private bool _detached; // the departure the journal must read: the rows stay read, the screen's voice goes
 
-    public LogViewModel(IFolderPairRepository pairs, ISyncStateRepository state, IAppIssueLog issues, IAppDialogs dialogs)
+    public LogViewModel(IFolderPairRepository pairs, ISyncStateRepository state, IAppIssueLog issues, IAppDialogs dialogs, Services.Diagnostics diag)
     {
         _pairs = pairs;
         _state = state;
         _issues = issues;
         _dialogs = dialogs;
+        _diag = diag;
 
         Filters =
         [
@@ -121,9 +123,10 @@ public sealed class LogViewModel : Mvvm.ObservableObject
                 return; // the alert of a departed journal is a stranger's alert
             }
 
+            _diag.Note("Log", ex); // the safe line stays on screen, the witness goes to the store
             await _dialogs.ShowAlertAsync(
                 AppStrings.ScreenLoadFailedTitle,
-                string.Format(AppStrings.ScreenLoadFailedBody, ex.Message),
+                AppStrings.ScreenLoadFailedBody,
                 AppStrings.HelpOk,
                 CancellationToken.None);
         }

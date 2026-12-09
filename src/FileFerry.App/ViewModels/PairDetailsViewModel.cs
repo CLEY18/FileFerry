@@ -22,6 +22,7 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
     private readonly ILocalFolderPicker _picker;
     private readonly INavigationService _navigation;
     private readonly IAppDialogs _dialogs;
+    private readonly Services.Diagnostics _diag;
     private readonly IClock _clock;
     private readonly StashPolicyOptions _stashOptions;
     private readonly ISyncScheduler _scheduler;
@@ -57,6 +58,7 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
         ILocalFolderPicker picker,
         INavigationService navigation,
         IAppDialogs dialogs,
+        Services.Diagnostics diag,
         IClock clock,
         StashPolicyOptions stashOptions,
         ISyncScheduler scheduler,
@@ -69,6 +71,7 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
         _picker = picker;
         _navigation = navigation;
         _dialogs = dialogs;
+        _diag = diag;
         _clock = clock;
         _stashOptions = stashOptions;
         _scheduler = scheduler;
@@ -299,6 +302,7 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
                         _pauseUiOnly = false;
                     }
 
+                    _diag.Note("PairDetails", ex); // the raw diagnostic belongs to the store, the alert keeps the label
                     var reason = Services.ErrorUi.Describe(
                         Core.Domain.SyncError.Of(Core.Domain.ErrorKind.Unknown, ex.Message));
                     await Application.Current!.Dispatcher.DispatchAsync(() => _dialogs.ShowAlertAsync(
@@ -534,9 +538,10 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
                 return;
             }
 
+            _diag.Note("PairDetails", ex); // the safe line stays on screen, the witness goes to the store
             await _dialogs.ShowAlertAsync(
                 AppStrings.ScreenLoadFailedTitle,
-                string.Format(AppStrings.ScreenLoadFailedBody, ex.Message),
+                AppStrings.ScreenLoadFailedBody,
                 AppStrings.HelpOk,
                 CancellationToken.None);
         }
