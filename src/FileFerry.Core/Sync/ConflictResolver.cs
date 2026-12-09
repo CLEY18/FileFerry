@@ -73,8 +73,6 @@ public sealed record ResolvePlan(
 /// </summary>
 public static class ConflictResolver
 {
-    private const string Marker = " (conflicted copy "; // exactly as the strategy writes the name: <stem><marker><stamp>)<ext>
-
     /// <summary>
     /// Validates and orders the resolution; rejections: no copies for this path (<see cref="ErrorKind.NotFound"/>),
     /// or "keep local" while the local main path already vanished (nothing to keep).
@@ -286,34 +284,16 @@ public static class ConflictResolver
         IReadOnlyDictionary<RelativePath, FileSnapshot> local,
         IReadOnlyDictionary<RelativePath, FileSnapshot> remote)
     {
-        var stem = System.IO.Path.GetFileNameWithoutExtension(main.Name);
-        var extension = System.IO.Path.GetExtension(main.Name);
+        var (stem, extension) = ConflictCopyNames.Split(main.Name);
         var parent = main.Parent;
 
         return local.Keys.Concat(remote.Keys)
             .Where(key => key != main
                 && key.Parent == parent
-                && IsCopyOf(key.Name, stem, extension))
+                && ConflictCopyNames.IsCopyOf(key.Name, stem, extension))
             .Distinct()
             .OrderBy(static name => name.ToString(), StringComparer.Ordinal) // the UTC stamp in the name sorts by time
             .Select(path => (path, local.GetValueOrDefault(path), remote.GetValueOrDefault(path)))
             .ToList();
-    }
-
-    private static bool IsCopyOf(string name, string stem, string extension)
-    {
-        if (!name.StartsWith(stem, StringComparison.Ordinal)
-            || !name.EndsWith(extension, StringComparison.Ordinal)
-            || name.Length != stem.Length + Marker.Length + 15 + 1 + extension.Length
-            || !name.AsSpan(stem.Length, Marker.Length).Equals(Marker, StringComparison.Ordinal))
-        {
-            return false; // "<stem> (conflicted copy yyyymmdd'T'HHmmss)<ext>" — the stamp is 14 digits around a 'T'
-        }
-
-        var stamp = name[(stem.Length + Marker.Length)..(name.Length - extension.Length - 1)];
-        return stamp.Length == 15
-            && stamp[8] == 'T'
-            && stamp[..8].All(char.IsAsciiDigit)
-            && stamp[9..].All(char.IsAsciiDigit);
     }
 }

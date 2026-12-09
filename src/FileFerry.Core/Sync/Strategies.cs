@@ -11,16 +11,7 @@ namespace FileFerry.Core.Sync;
 public sealed class KeepBothStrategy : IConflictResolutionStrategy
 {
     /// <inheritdoc cref="IConflictResolutionStrategy.ConflictCopyName"/>
-    public RelativePath ConflictCopyName(RelativePath path, DateTimeOffset now)
-    {
-        var name = path.Name;
-        var stem = Path.GetFileNameWithoutExtension(name);
-        var extension = Path.GetExtension(name);
-        // the UTC stamp is stable for any device time zone; the stem fallback prevents "."-name collapse
-        var stamp = now.ToUniversalTime().ToString("yyyyMMdd'T'HHmmss", System.Globalization.CultureInfo.InvariantCulture);
-        var copy = $"{(string.IsNullOrEmpty(stem) ? name : stem)} (conflicted copy {stamp}){extension}";
-        return path.Parent.Combine(copy);
-    }
+    public RelativePath ConflictCopyName(RelativePath path, DateTimeOffset now) => ConflictCopyNames.Build(path, now);
 
     /// <inheritdoc cref="IConflictResolutionStrategy.Resolve"/>
     public IReadOnlyList<SyncOperation> Resolve(Change change, DateTimeOffset now)
