@@ -79,6 +79,8 @@ public class ResourceConventionTests
 
     private static readonly Regex DottedQuad = new(@"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b(?!\.\d)", RegexOptions.Compiled);
 
+    private static readonly Regex DocTag = new(@"</?(c|see|paramref|param|inheritdoc|para|list|summary|remarks|example|returns|typeparam)\b", RegexOptions.Compiled);
+
     [Fact]
     public void Every_locale_defines_exactly_the_same_keys()
     {
@@ -171,6 +173,17 @@ public class ResourceConventionTests
                         select $"{AppStringsFiles.Relative(file)}:{line}";
 
         AssertClean(offenders, "comments are written in the base language (a string literal is data):");
+    }
+
+    [Fact]
+    public void No_doc_tag_leaks_out_of_documentation()
+    {
+        var offenders = from file in SourceFiles("src").Concat(SourceFiles("tests"))
+                        where Path.GetExtension(file).Equals(".cs", StringComparison.OrdinalIgnoreCase)
+                        from line in DocTagLines(file)
+                        select line;
+
+        AssertClean(offenders, "documentation tags live in /// lines; a sentence the app speaks is prose, not markup:");
     }
 
     [Fact]
@@ -390,6 +403,21 @@ public class ResourceConventionTests
             .Select((line, index) => (line, index))
             .Where(pair => AppStringsFiles.HasEmoji(pair.line))
             .Select(pair => pair.index + 1);
+
+    private static IEnumerable<string> DocTagLines(string file)
+    {
+        var lines = File.ReadAllLines(file);
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var trimmed = lines[i].TrimStart();
+            if (trimmed.StartsWith("///", StringComparison.Ordinal) || !DocTag.IsMatch(lines[i]))
+            {
+                continue;
+            }
+
+            yield return $"{AppStringsFiles.Relative(file)}:{i + 1} {trimmed[..Math.Min(trimmed.Length, 70)]}";
+        }
+    }
 
     /// <summary>
     /// Lines whose letters beyond Basic Latin sit in a comment (a whole-line comment, a trailing

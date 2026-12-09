@@ -94,7 +94,7 @@ public sealed class OperationExecutor
         {
             return new ExecutionReport([], null, SyncError.Of(
                 ErrorKind.Conflict,
-                $"The pair has an unfinished journal ({existing.Count} entries) — <c>ResumeAsync</c> is required.",
+                $"The pair has an unfinished journal ({existing.Count} entries) — resume is required.",
                 cause: null));
         }
 
