@@ -299,25 +299,35 @@ public sealed class SyncRun
 
         // TTL-purge of the buffer — after the applied set and the baseline, at the end of the run; best-effort:
         // a provider failure leaves the row for the next pass, cancellation stops only the purge itself.
-        if (_stashIndex is { } stashIndex)
+        // "Only" is the contract, not a wish: an OCE arriving in the tail must not reach the run's outer
+        // catch and zero the report — the sync work here is already applied and projected; skipped
+        // housekeeping is not a cancelled run.
+        try
         {
-            var purged = await StashPurger
-                .PurgeExpiredAsync(pairId, scope.Local, stashIndex, _stash, _clock, ct)
-                .ConfigureAwait(false);
-            if (purged > 0)
+            if (_stashIndex is { } stashIndex)
             {
-                events.Add(MakeEvent(EventKind.StashPurged, count: purged));
+                var purged = await StashPurger
+                    .PurgeExpiredAsync(pairId, scope.Local, stashIndex, _stash, _clock, ct)
+                    .ConfigureAwait(false);
+                if (purged > 0)
+                {
+                    events.Add(MakeEvent(EventKind.StashPurged, count: purged));
+                }
+            }
+
+            // Fragments of interrupted writes — ".tmp-<id>" litter our own write path left when a
+            // process died mid-download. The planner already refuses to see them (nothing uploads
+            // upward); this pass clears them off the disk so the litter cannot pile up in silence.
+            // A run resumed from the journal scanned nothing — it sweeps nothing; the fragments wait
+            // for a run with a fresh scan.
+            if (localScanned is { } sweepEvidence)
+            {
+                await LocalTempSweeper.SweepAsync(scope.Local, _stash, sweepEvidence, ct).ConfigureAwait(false);
             }
         }
-
-        // Fragments of interrupted writes — ".tmp-<id>" litter our own write path left when a
-        // process died mid-download. The planner already refuses to see them (nothing uploads
-        // upward); this pass clears them off the disk so the litter cannot pile up in silence.
-        // A run resumed from the journal scanned nothing — it sweeps nothing; the fragments wait
-        // for a run with a fresh scan.
-        if (localScanned is { } sweepEvidence)
+        catch (OperationCanceledException)
         {
-            await LocalTempSweeper.SweepAsync(scope.Local, _stash, sweepEvidence, ct).ConfigureAwait(false);
+            // the tail was cut between fragments or entries; the computed report stands as it is
         }
 
         var outcome = report.Completed
