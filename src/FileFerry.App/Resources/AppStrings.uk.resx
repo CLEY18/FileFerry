@@ -217,6 +217,7 @@
   <data name="EventFailPlanner" xml:space="preserve"><value>Планувальник зупинив синхронізацію · {0}</value></data>
   <data name="EventFailPipeline" xml:space="preserve"><value>Синхронізація зупинилася неочікувано · {0}</value></data>
   <data name="EventStashPurged" xml:space="preserve"><value>Прострочені копії сховища видалено · {0}</value></data>
+  <data name="EventRemoteScanSkipped" xml:space="preserve"><value>Сканування сервера пропущено під час відновлення</value></data>
   <data name="EventResolvedLocal" xml:space="preserve"><value>Залишено локальну версію</value></data>
   <data name="EventResolvedServer" xml:space="preserve"><value>Залишено серверну версію</value></data>
   <data name="EventResolvedFolderRenamedLocal" xml:space="preserve"><value>Перейменовано папку на пристрої</value></data>

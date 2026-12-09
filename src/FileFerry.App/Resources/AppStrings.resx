@@ -217,6 +217,7 @@
   <data name="EventFailPlanner" xml:space="preserve"><value>Planner halted the sync · {0}</value></data>
   <data name="EventFailPipeline" xml:space="preserve"><value>Sync stopped unexpectedly · {0}</value></data>
   <data name="EventStashPurged" xml:space="preserve"><value>Expired trash copies purged · {0}</value></data>
+  <data name="EventRemoteScanSkipped" xml:space="preserve"><value>Remote scan skipped on resume</value></data>
   <data name="EventResolvedLocal" xml:space="preserve"><value>Kept the local version</value></data>
   <data name="EventResolvedServer" xml:space="preserve"><value>Kept the server version</value></data>
   <data name="EventResolvedFolderRenamedLocal" xml:space="preserve"><value>Renamed the device folder</value></data>

@@ -214,6 +214,10 @@ public sealed class SyncRun
                     await _state.LoadBaselineAsync(pairId, ct).ConfigureAwait(false), ct)
                 .ConfigureAwait(false);
             remoteScanned = resumeScan.IsSuccess ? resumeScan.Value : null; // a scan failure doesn't block the resume
+            if (resumeScan.IsFailure)
+            {
+                events.Add(MakeEvent(EventKind.RemoteScanSkipped, SyncEventOutcome.Warning));
+            }
 
             report = await executor.ResumeAsync(context, ct).ConfigureAwait(false);
         }

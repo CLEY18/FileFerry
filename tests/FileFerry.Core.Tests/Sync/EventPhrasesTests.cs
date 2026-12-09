@@ -25,6 +25,7 @@ public class EventPhrasesTests
     [InlineData(EventKind.AppliedBaseline, "EventAppliedBaseline")]
     [InlineData(EventKind.RunStopped, "EventRunStopped")]
     [InlineData(EventKind.StashPurged, "EventStashPurged")]
+    [InlineData(EventKind.RemoteScanSkipped, "EventRemoteScanSkipped")]
     [InlineData(EventKind.FreeText, "EventRaw")]
     public void Kind_maps_to_its_phrase_key(EventKind kind, string expectedKey)
     {

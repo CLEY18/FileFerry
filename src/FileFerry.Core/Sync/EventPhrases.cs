@@ -65,6 +65,7 @@ public static class EventPhrases
         EventKind.RunStopped => ("EventRunStopped", [Arg(e, "detail")]),
         EventKind.RunFailed => (FailPhrase(Arg(e, "label")), [Arg(e, "detail")]),
         EventKind.StashPurged => ("EventStashPurged", [Count(e)]),
+        EventKind.RemoteScanSkipped => ("EventRemoteScanSkipped", []),
         EventKind.ConflictResolved => (ResolvePhrase(Arg(e, "side"), Arg(e, "action")), []),
         // free text — its detail is the phrase; an unknown (future) kind — the visible key name
         EventKind.FreeText => ("EventRaw", [Arg(e, "detail")]),

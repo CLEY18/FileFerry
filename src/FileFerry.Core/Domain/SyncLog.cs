@@ -96,6 +96,11 @@ public enum EventKind
     /// the run keeps one of them while the provider holds duplicates.
     /// </summary>
     NameFormCollision,
+
+    /// <summary>
+    /// Resume tolerated a failed remote scan — the baseline got no fresh evidence this run.
+    /// </summary>
+    RemoteScanSkipped,
 }
 
 /// <summary>
