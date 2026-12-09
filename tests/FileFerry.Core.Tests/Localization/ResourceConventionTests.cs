@@ -176,8 +176,18 @@ public class ResourceConventionTests
     }
 
     [Fact]
-    public void No_doc_tag_leaks_out_of_documentation()
+    public void The_summarized_run_window_is_never_a_literal()
     {
+        var offenders = from file in SourceFiles("src/FileFerry.App/ViewModels")
+                        where Path.GetExtension(file).Equals(".cs", StringComparison.OrdinalIgnoreCase)
+                        from problem in LiteralRunWindowLines(file)
+                        select problem;
+
+        AssertClean(offenders, "the window of runs the screens summarize is one named rule, not a digit each screen invents:");
+    }
+
+    [Fact]
+    public void No_doc_tag_leaks_out_of_documentation()    {
         var offenders = from file in SourceFiles("src").Concat(SourceFiles("tests"))
                         where Path.GetExtension(file).Equals(".cs", StringComparison.OrdinalIgnoreCase)
                         from line in DocTagLines(file)
@@ -403,6 +413,20 @@ public class ResourceConventionTests
             .Select((line, index) => (line, index))
             .Where(pair => AppStringsFiles.HasEmoji(pair.line))
             .Select(pair => pair.index + 1);
+
+    private static readonly Regex RunWindowLiteral = new(@"RecentRunsAsync\([^)]*\b\d", RegexOptions.Compiled);
+
+    private static IEnumerable<string> LiteralRunWindowLines(string file)
+    {
+        var lines = File.ReadAllLines(file);
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (RunWindowLiteral.IsMatch(lines[i]))
+            {
+                yield return $"{AppStringsFiles.Relative(file)}:{i + 1} {lines[i].Trim()[..Math.Min(lines[i].Trim().Length, 70)]}";
+            }
+        }
+    }
 
     private static IEnumerable<string> DocTagLines(string file)
     {

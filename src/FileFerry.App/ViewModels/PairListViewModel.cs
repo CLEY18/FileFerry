@@ -303,10 +303,10 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
         var account = accounts.Count > 0 ? accounts[0] : null;
         var pairs = await _pairs.ListAsync(ct);
         // Status chip "status always visible": summary of the last completed run +
-        // conflicting Warning events; the rule matches ConflictsPage (Warning + path, window of 20,
+        // conflicting Warning events; the rule matches ConflictsPage (Warning + path, RunWindow,
         // resolutions acknowledged).
         var runWindows = await Task.WhenAll(
-            pairs.Select(pair => _state.RecentRunsAsync(pair.Id, 20, ct)));
+            pairs.Select(pair => _state.RecentRunsAsync(pair.Id, Services.RunWindow.Recent, ct)));
 
         var items = pairs
             .Zip(runWindows, (pair, runs) =>

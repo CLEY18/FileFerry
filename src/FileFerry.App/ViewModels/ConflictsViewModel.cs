@@ -94,7 +94,7 @@ public sealed class ConflictsViewModel : Mvvm.ObservableObject
     public Mvvm.AsyncRelayCommand FolderDeleteLocalCommand { get; }
 
     /// <summary>
-    /// Load: the last 20 runs → Warning events with a path, freshest on top; rows a later
+    /// Load: the shared run window → Warning events with a path, freshest on top; rows a later
     /// keep-side resolution already acknowledged render their kept side instead of actions.
     /// </summary>
     /// <param name="pairId">Pair taken from the route.</param>
@@ -104,7 +104,7 @@ public sealed class ConflictsViewModel : Mvvm.ObservableObject
         _detached = false; // this is the attach point: an appearing screen is alive again
         try
         {
-            var runs = await _state.RecentRunsAsync(pairId, 20, ct);
+            var runs = await _state.RecentRunsAsync(pairId, Services.RunWindow.Recent, ct);
             var now = _clock.UtcNow;
             var resolutions = ConflictEvents.Resolutions(runs);
             var rows = runs

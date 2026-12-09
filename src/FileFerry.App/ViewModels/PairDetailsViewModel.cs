@@ -517,7 +517,7 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
                 return;
             }
 
-            var runs = await _state.RecentRunsAsync(_pairId, 20, ct);
+            var runs = await _state.RecentRunsAsync(_pairId, Services.RunWindow.Recent, ct);
             var stashCount = (await _stash.ListAsync(_pairId, ct)).Count;
             var now = _clock.UtcNow;
 
