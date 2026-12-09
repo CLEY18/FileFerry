@@ -214,6 +214,7 @@
   <data name="EventFailMaintenance" xml:space="preserve"><value>Server in maintenance mode — sync deferred · {0}</value></data>
   <data name="EventFailLocalScan" xml:space="preserve"><value>Local scan failed · {0}</value></data>
   <data name="EventFailRemoteScan" xml:space="preserve"><value>Remote scan failed · {0}</value></data>
+  <data name="EventFailConfig" xml:space="preserve"><value>Pair configuration broken · {0}</value></data>
   <data name="EventFailPlanner" xml:space="preserve"><value>Planner halted the sync · {0}</value></data>
   <data name="EventFailPipeline" xml:space="preserve"><value>Sync stopped unexpectedly · {0}</value></data>
   <data name="EventStashPurged" xml:space="preserve"><value>Expired trash copies purged · {0}</value></data>
@@ -235,4 +236,5 @@
   <data name="ErrorConflict" xml:space="preserve"><value>State conflict</value></data>
   <data name="ErrorUnknown" xml:space="preserve"><value>Unknown error</value></data>
   <data name="ErrorLocalIo" xml:space="preserve"><value>Device storage error</value></data>
+  <data name="ErrorConfig" xml:space="preserve"><value>Configuration error</value></data>
 </root>

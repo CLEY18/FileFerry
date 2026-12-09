@@ -166,6 +166,13 @@ public sealed class SyncRun
                 ErrorKind.Conflict, $"The pair '{scope.Pair.DisplayName}' is paused — the run was not started."));
         }
 
+        if (!RemotePath.TryParse(scope.Pair.RemoteRootPath, out var root) || root is null)
+        {
+            return await FailAsync(runId, pairId, startedAt,
+                SyncError.Of(ErrorKind.Config, $"The pair '{scope.Pair.DisplayName}' carries a remote root that is not a path."),
+                EventPhrases.FailConfig, events).ConfigureAwait(false);
+        }
+
         // Gatekeeper status.php — a cheaper signal than a scan storm of requests to a dead server.
         var status = await scope.Probe.ProbeAsync(ct).ConfigureAwait(false);
         if (status.IsFailure)
@@ -210,7 +217,7 @@ public sealed class SyncRun
             // Resume also scans remote (without a local scan or planning) — for the ETag backfill
             // the baseline: JournalEntry.After + the fresh scan seed the complete baseline.
             var resumeScan = await RemoteScanner
-                .ScanAsync(scope.Remote, RemotePath.Parse(scope.Pair.RemoteRootPath),
+                .ScanAsync(scope.Remote, root,
                     await _state.LoadBaselineAsync(pairId, ct).ConfigureAwait(false), ct)
                 .ConfigureAwait(false);
             remoteScanned = resumeScan.IsSuccess ? resumeScan.Value : null; // a scan failure doesn't block the resume
@@ -233,7 +240,7 @@ public sealed class SyncRun
 
             // The baseline loaded earlier: its collection ETags feed subtree pruning.
             var remoteScan = await RemoteScanner
-                .ScanAsync(scope.Remote, RemotePath.Parse(scope.Pair.RemoteRootPath), baseline, ct)
+                .ScanAsync(scope.Remote, root, baseline, ct)
                 .ConfigureAwait(false);
             if (remoteScan.IsFailure)
             {
@@ -249,7 +256,7 @@ public sealed class SyncRun
                 // or a rename shape waits to be proven — the patched baseline feeds the planner too.
                 (localEvidence, remoteEvidence, baseline) = await EvidenceHatch.HatchAsync(
                     scope.Local, scope.Remote, hasher, localEvidence, remoteEvidence, baseline,
-                    RemotePath.Parse(scope.Pair.RemoteRootPath), ct).ConfigureAwait(false);
+                    root, ct).ConfigureAwait(false);
             }
 
             remoteScanned = remoteEvidence;
@@ -439,6 +446,13 @@ public sealed class SyncRun
 
         var scope = scopeResult.Value;
 
+        if (!RemotePath.TryParse(scope.Pair.RemoteRootPath, out var root) || root is null)
+        {
+            return await FailAsync(runId, pairId, startedAt,
+                SyncError.Of(ErrorKind.Config, $"The pair '{scope.Pair.DisplayName}' carries a remote root that is not a path."),
+                EventPhrases.FailConfig, events).ConfigureAwait(false);
+        }
+
         // a resolution needs both sides live: it rewrites the record exactly where it disagrees
         var status = await scope.Probe.ProbeAsync(ct).ConfigureAwait(false);
         if (status.IsFailure)
@@ -467,7 +481,7 @@ public sealed class SyncRun
         }
 
         var remoteScan = await RemoteScanner
-            .ScanAsync(scope.Remote, RemotePath.Parse(scope.Pair.RemoteRootPath), baseline, ct)
+            .ScanAsync(scope.Remote, root, baseline, ct)
             .ConfigureAwait(false);
         if (remoteScan.IsFailure)
         {

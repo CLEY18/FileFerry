@@ -21,13 +21,14 @@ public static class EventPhrases
                        FailLocalScan = "LocalScan",
                        FailRemoteScan = "RemoteScan",
                        FailPlanner = "Planner",
-                       FailPipeline = "Pipeline";
+                       FailPipeline = "Pipeline",
+                       FailConfig = "Config";
 
     /// <summary>
     /// Known failure stages (for key generation and resx-coverage checks).
     /// </summary>
     public static IReadOnlyList<string> FailLabels { get; } =
-        [FailScope, FailProbe, FailMaintenance, FailLocalScan, FailRemoteScan, FailPlanner, FailPipeline];
+        [FailScope, FailProbe, FailMaintenance, FailLocalScan, FailRemoteScan, FailPlanner, FailPipeline, FailConfig];
 
     /// <summary>
     /// A stage collapsed: phrase key from the <c>label</c> (unknown → generic EventRunFailed).

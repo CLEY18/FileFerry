@@ -46,9 +46,12 @@ public sealed class FakeSyncScopeFactory : ISyncScopeFactory
     /// </summary>
     public void Add(SyncRunScope scope)
     {
-        if (scope.Remote is InMemoryRemoteStore server)
+        // a poisoned root stays unseeded on purpose: the fake must not vet configurations
+        // the test wants the run itself to judge
+        if (scope.Remote is InMemoryRemoteStore server
+            && RemotePath.TryParse(scope.Pair.RemoteRootPath, out var root) && root is not null)
         {
-            server.SeedCollection(RemotePath.Parse(scope.Pair.RemoteRootPath));
+            server.SeedCollection(root);
         }
 
         lock (_gate)

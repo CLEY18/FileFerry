@@ -56,6 +56,12 @@ public enum ErrorKind
     /// but it is not the network and must not pretend to be.
     /// </summary>
     LocalIo,
+
+    /// <summary>
+    /// Stored configuration is unusable (a pair row whose remote root is not a path) —
+    /// nothing to retry before the row itself is fixed.
+    /// </summary>
+    Config,
 }
 
 /// <summary>
