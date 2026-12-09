@@ -238,6 +238,24 @@ public sealed class SqliteSyncStateRepository : ISyncStateRepository
                 await insert.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
             }
 
+            // the journal history is a ring like the issue log: presentation data expiring by age
+            // and count (IssueRetention in Core). The rows this run just wrote are the freshest -
+            // a prune can never eat the run that saves it.
+            await using (var prune = connection.CreateCommand())
+            {
+                prune.Transaction = tx;
+                prune.CommandText = """
+                    DELETE FROM sync_events WHERE at < $cutoff;
+
+                    DELETE FROM sync_events WHERE rowid NOT IN (
+                        SELECT rowid FROM sync_events ORDER BY at DESC, rowid DESC LIMIT $keep
+                    );
+                    """;
+                prune.Parameters.AddWithValue("$cutoff", WriteTime((runLog.FinishedAt ?? runLog.StartedAt) - IssueRetention.SyncEventMaxAge));
+                prune.Parameters.AddWithValue("$keep", IssueRetention.SyncEventKeep);
+                await prune.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
+            }
+
             await tx.CommitAsync(patience).ConfigureAwait(false);
         });
 

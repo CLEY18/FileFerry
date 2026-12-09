@@ -218,6 +218,34 @@ public sealed class SqliteSyncStateRepositoryTests : IAsyncLifetime, IDisposable
         Assert.Single(updated.Events);
     }
 
+    /// <summary>
+    /// The journal is presentation history: events older than the ring expire on the next
+    /// run save, while the run headers stay and the fresh events are untouched.
+    /// </summary>
+    [Fact]
+    public async Task SaveRunLog_RingExpiresAncientEvents()
+    {
+        var pair = Guid.NewGuid();
+        await SeedPairAsync(pair);
+        var now = DateTimeOffset.UtcNow;
+        var ancient = now - IssueRetention.SyncEventMaxAge - TimeSpan.FromDays(3);
+        var oldRun = Guid.NewGuid();
+
+        await _repo.SaveRunLogAsync(
+            new SyncRunLog(oldRun, pair, ancient, ancient, SyncRunOutcome.Success,
+                [new SyncEvent(ancient, EventKind.RunStarted)]),
+            CancellationToken.None);
+        await _repo.SaveRunLogAsync(
+            new SyncRunLog(Guid.NewGuid(), pair, now, now, SyncRunOutcome.Success,
+                [new SyncEvent(now, EventKind.RunStarted), new SyncEvent(now, EventKind.AppliedBaseline, SyncEventOutcome.Success)]),
+            CancellationToken.None);
+
+        var runs = await _repo.RecentRunsAsync(pair, 10, CancellationToken.None);
+        Assert.Equal(2, runs.Count); // run headers survive; only the event rows ring out
+        Assert.Empty(Assert.Single(runs, r => r.RunId == oldRun).Events);
+        Assert.Equal(2, Assert.Single(runs, r => r.RunId != oldRun).Events.Count);
+    }
+
     [Fact]
     public async Task RunLog_Events_RoundTripStructuredKindAndArgs()
     {

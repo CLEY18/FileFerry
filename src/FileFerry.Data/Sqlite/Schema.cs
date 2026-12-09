@@ -145,6 +145,20 @@ internal static class Schema
 
         CREATE INDEX IF NOT EXISTS idx_stash_meta_created ON stash_meta(created_at);
         """,
+
+        // v7 — the app's own problem log: since dialogs show prepared safe lines only, the raw
+        // diagnostic needs a home. The ring (age and count, IssueRetention in Core) is enforced
+        // by the adapter on every write, so this table cannot grow past the window.
+        """
+        CREATE TABLE IF NOT EXISTS app_issues (
+            id      INTEGER PRIMARY KEY AUTOINCREMENT,
+            at      TEXT NOT NULL,
+            screen  TEXT NOT NULL,
+            message TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_app_issues_at ON app_issues(at);
+        """,
     ];
 
     /// <summary>
