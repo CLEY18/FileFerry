@@ -129,6 +129,11 @@ public abstract class LocalFileSystemContract
         var snapshot = (await fs.SnapshotAsync(CancellationToken.None)).Value;
         Assert.DoesNotContain("src/a.txt", snapshot.Select(static s => s.Path.ToString()));
         Assert.Contains("dst/deep/b.txt", snapshot.Select(static s => s.Path.ToString()));
+
+        // the folder itself relocates: a real FS leaves no empty shell at the old path,
+        // and the ghost would make the next plan create it remotely for real
+        Assert.DoesNotContain("src", snapshot.Select(static s => s.Path.ToString()));
+        Assert.Contains("dst", snapshot.Select(static s => s.Path.ToString()));
     }
 
     /// <summary>

@@ -230,6 +230,7 @@ public sealed class InMemoryFileSystem : ILocalFileSystem
             _files[toKey + file[fromKey.Length..]] = node;
         }
 
+        _folders.Remove(fromKey); // a rename relocates the folder — a real FS leaves no empty shell at the old path
         _folders.Add(toKey);
     }
 
