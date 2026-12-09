@@ -35,7 +35,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<INavigationService, ShellNavigationService>();
         builder.Services.AddSingleton<IThemePaletteSource, AndroidThemePalette>();
         builder.Services.AddSingleton<IThemeService, ThemeService>();
-        builder.Services.AddSingleton<IAppDialogs, MauiAppDialogs>();
+        builder.Services.AddSingleton<IAppDialogs, AndroidAppDialogs>();
         builder.Services.AddSingleton<LoginSession>();
         builder.Services.AddSingleton<Services.WelcomeGate>();
         builder.Services.AddSingleton<RemoteStoreFactory>();
