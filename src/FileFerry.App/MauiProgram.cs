@@ -21,6 +21,9 @@ public static class MauiProgram
     /// </summary>
     public static MauiApp Application { get; private set; } = null!;
 
+    /// <summary>Request bound for the Login Flow exchanges against a silent server.</summary>
+    private static readonly TimeSpan LoginRequestBound = TimeSpan.FromSeconds(20);
+
     /// <summary>
     /// Assemble and build the <see cref="MauiApp"/>: Shell screens, navigation, theme and storages in DI.
     /// </summary>
@@ -86,7 +89,12 @@ public static class MauiProgram
         builder.Services.AddSingleton<ISecretStore, AndroidKeystoreSecretStore>();
 
         // Login Flow v2: one HttpClient per app — connection pooling is the correct behavior.
-        builder.Services.AddSingleton<ILoginFlow>(_ => new LoginFlowV2Client(new HttpClient()));
+        // Init and polls are prompt-answer exchanges: a request that misses the bound is a dead
+        // server, and the user deserves the honest label long before the vendor's 100 seconds.
+        builder.Services.AddSingleton<ILoginFlow>(_ => new LoginFlowV2Client(new HttpClient
+        {
+            Timeout = LoginRequestBound,
+        }));
 
         // Pages and VMs: transient — a screen lives exactly as long as it is in the Shell stack.
         builder.Services.AddTransient<PairListViewModel>();
