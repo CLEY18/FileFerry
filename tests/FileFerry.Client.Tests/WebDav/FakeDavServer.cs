@@ -62,6 +62,13 @@ public sealed class FakeDavServer : IDisposable
     public HttpStatusCode? FailNextPut { get; set; }
 
     /// <summary>
+    /// If set — the next DELETE or MOVE <em>from</em> this path is applied to the store and then
+    /// the connection is cut without any answer: the mutation lands, the verdict is lost. The
+    /// one-shot exists to exercise what the retry meets on the second attempt.
+    /// </summary>
+    public string? LoseResponseForPath { get; set; }
+
+    /// <summary>
     /// If set — a DELETE of a transaction directory answers with this status and the leftovers
     /// stay on the server: the site is NOT wiped, and an uploader that proceeds anyway would
     /// write its chunks over the remnants of the dead transaction.
@@ -511,6 +518,12 @@ public sealed class FakeDavServer : IDisposable
             Uri.UnescapeDataString(new Uri(destination).AbsolutePath)[BaseAddress.AbsolutePath.Length..].TrimStart('/'));
 
         var moved = await _store.MoveAsync(from, to, CancellationToken.None).ConfigureAwait(false);
+        if (moved.IsSuccess && TakeLostResponse(from.ToString()))
+        {
+            LoseResponse(response); // renamed for real, the verdict dies on the wire
+            return true;
+        }
+
         var status = moved.IsSuccess
             ? HttpStatusCode.Created
             : moved.Error.Kind == ErrorKind.NotFound ? HttpStatusCode.NotFound : (HttpStatusCode)412;
@@ -532,10 +545,51 @@ public sealed class FakeDavServer : IDisposable
         }
 
         var deleted = await _store.DeleteAsync(path, CancellationToken.None).ConfigureAwait(false);
+        if (deleted.IsSuccess && TakeLostResponse(path.ToString()))
+        {
+            LoseResponse(response); // gone for real, the verdict dies on the wire
+            return true;
+        }
+
         await RespondAsync(response, deleted.IsSuccess
             ? HttpStatusCode.NoContent
             : deleted.Error.Kind == ErrorKind.NotFound ? HttpStatusCode.NotFound : HttpStatusCode.Conflict)
             .ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>
+    /// Applies-mutation-then-dies: announces a body, hands out a piece of it, cuts the socket.
+    /// (A bare Abort on a response that wrote nothing answers 200 on this stack - the lost
+    /// verdict needs a wire that visibly breaks.)
+    /// </summary>
+    private static void LoseResponse(HttpListenerResponse response)
+    {
+        try
+        {
+            response.StatusCode = 200;
+            response.ContentLength64 = 64;
+            response.OutputStream.Write(new byte[8]);
+            response.OutputStream.Flush();
+            response.Abort();
+        }
+        catch (HttpListenerException)
+        {
+            // the cut is the point, whoever complains last
+        }
+    }
+
+    /// <summary>
+    /// Consumes the one-shot lost-response flag when the verb names the set path.
+    /// </summary>
+    private bool TakeLostResponse(string path)
+    {
+        if (!string.Equals(LoseResponseForPath, path, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        LoseResponseForPath = null;
         return true;
     }
 

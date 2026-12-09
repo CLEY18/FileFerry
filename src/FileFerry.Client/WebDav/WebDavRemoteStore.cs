@@ -186,9 +186,31 @@ public sealed class WebDavRemoteStore : IWritableRemoteStore
                 ErrorKind.Conflict, $"MOVE '{from}' → '{to}': the target is occupied or changed ({(int)response.StatusCode})."));
         }
 
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            // a retry after an applied-but-lost verdict: the rename landed, only its answer died.
+            // Ask the ground once - destination there, source gone - and the world already matches
+            // the intent. Anything else keeps the honest 404; the probe is paid only on this rare
+            // failure path, never on the happy one.
+            var landed = await ExistsAtAsync(to, ct).ConfigureAwait(false)
+                && !await ExistsAtAsync(from, ct).ConfigureAwait(false);
+            return landed
+                ? Result<Ok, SyncError>.Success()
+                : Result<Ok, SyncError>.Failure(DavTransport.ToSyncError("MOVE", from.ToString(), response));
+        }
+
         return response.IsSuccessStatusCode
             ? Result<Ok, SyncError>.Success()
             : Result<Ok, SyncError>.Failure(DavTransport.ToSyncError("MOVE", from.ToString(), response));
+    }
+
+    /// <summary>
+    /// One directory listing (Depth 1 of the parent) asked to answer "is this exact entry there".
+    /// </summary>
+    private async Task<bool> ExistsAtAsync(RemotePath path, CancellationToken ct)
+    {
+        var listed = await ListAsync(path.Parent, ct).ConfigureAwait(false);
+        return listed.IsSuccess && listed.Value.Any(e => e.Path == path);
     }
 
     /// <inheritdoc />
@@ -215,7 +237,12 @@ public sealed class WebDavRemoteStore : IWritableRemoteStore
 
         return response.IsSuccessStatusCode
             ? Result<Ok, SyncError>.Success()
-            : Result<Ok, SyncError>.Failure(DavTransport.ToSyncError("DELETE", path.ToString(), response));
+            : response.StatusCode == HttpStatusCode.NotFound
+                // a retry after an applied-but-lost verdict (or a deletion someone else completed):
+                // the target being gone IS the desired end state - nothing left to do, success by
+                // the MKCOL-405 precedent of reading idempotent verbs by their goal
+                ? Result<Ok, SyncError>.Success()
+                : Result<Ok, SyncError>.Failure(DavTransport.ToSyncError("DELETE", path.ToString(), response));
     }
 
     /// <summary>
