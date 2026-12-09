@@ -199,7 +199,10 @@
   <data name="EventRunStarted" xml:space="preserve"><value>Sync started.</value></data>
   <data name="EventRunCancelled" xml:space="preserve"><value>Sync cancelled — the next sync catches up.</value></data>
   <data name="EventResumeStopped" xml:space="preserve"><value>Resuming the interrupted sync · journal steps: {0}</value></data>
-  <data name="EventConflictDetected" xml:space="preserve"><value>Conflict {0} — both versions kept</value></data>
+  <data name="EventConflictCaseCollision" xml:space="preserve"><value>Conflict: names differ only by case</value></data>
+  <data name="EventConflictDeleteVersusModify" xml:space="preserve"><value>Conflict: deleted on one side, modified on the other</value></data>
+  <data name="EventConflictDetected" xml:space="preserve"><value>Conflict detected</value></data>
+  <data name="EventConflictBothModified" xml:space="preserve"><value>Conflict: both versions kept</value></data>
   <data name="EventNameFormCollision" xml:space="preserve"><value>This name has several Unicode spellings — only one of them syncs</value></data>
   <data name="EventPlanSummary" xml:space="preserve"><value>Plan · operations: {0}</value></data>
   <data name="EventAppliedBaseline" xml:space="preserve"><value>Applied {0} operations — baseline updated</value></data>

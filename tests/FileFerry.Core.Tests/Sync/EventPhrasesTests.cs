@@ -58,6 +58,25 @@ public class EventPhrasesTests
         Assert.Equal(expected, e.Phrase().Key);
     }
 
+    /// <summary>
+    /// Conflict rows: the kind carries its own sentence — one line claiming "both versions
+    /// kept" would lie for delete-versus-modify and miss case collisions entirely. An unknown
+    /// or absent kind answers with the neutral detected line: visible, never false.
+    /// </summary>
+    [Theory]
+    [InlineData("BothModified", "EventConflictBothModified")]
+    [InlineData("DeleteVersusModify", "EventConflictDeleteVersusModify")]
+    [InlineData("CaseCollision", "EventConflictCaseCollision")]
+    [InlineData("", "EventConflictDetected")]
+    [InlineData("FutureKind", "EventConflictDetected")]
+    public void Conflict_phrases_read_the_kind_and_never_lie(string kind, string expected)
+    {
+        var e = new SyncEvent(At, EventKind.ConflictDetected, SyncEventOutcome.Warning,
+            RelativePath.Parse("Docs/a.txt"), new Dictionary<string, string> { ["conflict"] = kind });
+
+        Assert.Equal(expected, e.Phrase().Key);
+    }
+
     [Fact]
     public void Count_arg_flows_to_summary_phrases()
     {
@@ -84,7 +103,10 @@ public class EventPhrasesTests
                 ["detail"] = "HTTP 404",
             });
 
-        Assert.Equal("AddAdd", Assert.Single(conflict.Phrase().Args));
+        // the kind speaks through the key now, not a format argument — an unknown one ("AddAdd",
+        // a value no enum carries) answers with the neutral line and shows nothing raw
+        Assert.Equal("EventConflictDetected", conflict.Phrase().Key);
+        Assert.Empty(conflict.Phrase().Args);
         var (failKey, failArgs) = failed.Phrase();
         Assert.Equal("EventFailProbe", failKey);
         Assert.Equal("HTTP 404", Assert.Single(failArgs));
@@ -124,11 +146,16 @@ public class EventPhrasesTests
         var keys = System.Text.RegularExpressions.Regex
             .Matches(phrasesSource, "\"(Event[A-Za-z]+)\"")
             .Select(static m => m.Groups[1].Value)
-            .Where(static k => k != "EventFail") // concatenation prefix, not a standalone resource
+            .Where(static k => k != "EventFail" && k != "EventConflict") // concatenation prefixes, not standalone resources
             .ToHashSet();
         foreach (var label in EventPhrases.FailLabels)
         {
             keys.Add(EventPhrases.FailPhrase(label));
+        }
+
+        foreach (var kind in EventPhrases.ConflictKinds)
+        {
+            keys.Add(EventPhrases.ConflictPhrase(kind));
         }
 
         Assert.NotEmpty(keys);

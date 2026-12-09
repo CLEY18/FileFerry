@@ -36,6 +36,21 @@ public static class EventPhrases
         FailLabels.Contains(label) ? "EventFail" + label : "EventRunFailed";
 
     /// <summary>
+    /// Conflict kinds carried by the <c>conflict</c> argument (part of the
+    /// "EventConflict{kind}" phrase key; for key generation and resx-coverage checks).
+    /// </summary>
+    public static IReadOnlyList<string> ConflictKinds { get; } =
+        [nameof(ConflictKind.BothModified), nameof(ConflictKind.DeleteVersusModify), nameof(ConflictKind.CaseCollision)];
+
+    /// <summary>
+    /// The conflict's phrase key from the <c>conflict</c> argument: a kind says its own
+    /// sentence (one claim about "both versions" would lie for the others); an unknown or
+    /// absent kind answers neutral — visible, never false.
+    /// </summary>
+    public static string ConflictPhrase(string kind) =>
+        kind.Length > 0 && ConflictKinds.Contains(kind) ? "EventConflict" + kind : "EventConflictDetected";
+
+    /// <summary>
     /// The phrase resource key and <c>string.Format</c> arguments for an event.
     /// </summary>
     public static (string Key, object?[] Args) Phrase(this SyncEvent e) => e.Kind switch
@@ -43,7 +58,7 @@ public static class EventPhrases
         EventKind.RunStarted => ("EventRunStarted", []),
         EventKind.RunCancelled => ("EventRunCancelled", []),
         EventKind.ResumeStopped => ("EventResumeStopped", [Count(e)]),
-        EventKind.ConflictDetected => ("EventConflictDetected", [Arg(e, "conflict")]),
+        EventKind.ConflictDetected => (ConflictPhrase(Arg(e, "conflict")), []),
         EventKind.NameFormCollision => ("EventNameFormCollision", []),
         EventKind.PlanSummary => ("EventPlanSummary", [Count(e)]),
         EventKind.AppliedBaseline => ("EventAppliedBaseline", [Count(e)]),
