@@ -197,6 +197,16 @@ internal sealed class DavTransport
             {
                 read = await body.ReadAsync(block, ct).AsTask().WaitAsync(ReadStallBound, ct).ConfigureAwait(false);
             }
+            catch (IOException broken)
+            {
+                // the read itself fell over: a socket break inside the body window never reaches
+                // the send-side classifier, so unmapped it would escape through the Result
+                // contract and the run's last-resort catch would file it Unknown - a class the
+                // retry layer skips. A broken connection is the network's verdict: retryable.
+                return Result<string, SyncError>.Failure(SyncError.Of(
+                    ErrorKind.Network,
+                    $"{what} broke mid-body: {broken.Message}", broken));
+            }
             catch (Exception stall) when (
                 stall is TimeoutException
                 || (stall is OperationCanceledException && !ct.IsCancellationRequested))
