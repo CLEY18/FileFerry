@@ -182,6 +182,7 @@
   <data name="AboutSource" xml:space="preserve"><value>Source code</value></data>
   <data name="AboutBugs" xml:space="preserve"><value>Bug report</value></data>
   <data name="LogFilterAll" xml:space="preserve"><value>All</value></data>
+  <data name="LogFilterApp" xml:space="preserve"><value>App</value></data>
   <data name="LogFilterErrors" xml:space="preserve"><value>Errors</value></data>
   <data name="SyncForegroundTitle" xml:space="preserve"><value>Syncing…</value></data>
   <data name="SyncForegroundDefaultBody" xml:space="preserve"><value>FileFerry is syncing your folders</value></data>

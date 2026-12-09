@@ -182,6 +182,7 @@
   <data name="AboutSource" xml:space="preserve"><value>Вихідний код</value></data>
   <data name="AboutBugs" xml:space="preserve"><value>Звіт про помилку</value></data>
   <data name="LogFilterAll" xml:space="preserve"><value>Усе</value></data>
+  <data name="LogFilterApp" xml:space="preserve"><value>Додаток</value></data>
   <data name="LogFilterErrors" xml:space="preserve"><value>Помилки</value></data>
   <data name="SyncForegroundTitle" xml:space="preserve"><value>Синхронізація…</value></data>
   <data name="SyncForegroundDefaultBody" xml:space="preserve"><value>FileFerry синхронізує папки</value></data>

@@ -865,6 +865,11 @@ public static class AppStrings
     public static string LogFilterAll => Get();
 
     /// <summary>
+    /// "App" filter chip (global log): the app's own problem rows.
+    /// </summary>
+    public static string LogFilterApp => Get();
+
+    /// <summary>
     /// "Errors" filter chip (global log).
     /// </summary>
     public static string LogFilterErrors => Get();

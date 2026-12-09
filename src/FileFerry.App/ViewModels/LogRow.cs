@@ -24,6 +24,12 @@ public sealed record LogRow(string Time, string PairName, string Text, string Co
     public bool IsError { get; init; }
 
     /// <summary>
+    /// Whether this row is the app's own problem (from the issue log) rather than a sync
+    /// event — the "App" chip answers with these alone; for them PairName carries the screen.
+    /// </summary>
+    public bool IsAppIssue { get; init; }
+
+    /// <summary>
     /// TalkBack description: the row is a single focus element.
     /// </summary>
     public string SemanticDescription => $"{Time}, {PairName}, {Text}";
