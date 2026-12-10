@@ -25,6 +25,10 @@ public sealed class SafLocalFileSystem : ILocalFileSystem
     /// </summary>
     private const string DirMimeType = "vnd.android.document/directory";
 
+    private const string FileMimeType = "application/octet-stream";
+
+    private const int PumpBufferBytes = 81_920;
+
     private readonly ContentResolver _resolver;
     private readonly Android.Net.Uri _treeUri;
     private readonly string _authority;
@@ -120,7 +124,7 @@ public sealed class SafLocalFileSystem : ILocalFileSystem
 
             var parentUri = DocUri(EnsureDirectory(path.Parent, ct));
             var tmpUri = DocumentsContract.CreateDocument(
-                             _resolver, parentUri, "application/octet-stream", LocalTempNames.ForSafDocument())
+                             _resolver, parentUri, FileMimeType, LocalTempNames.ForSafDocument())
                          ?? throw Fail(ErrorKind.Unknown, $"Provider refused to create the temporary file for '{path}'.");
             long written;
             try
@@ -202,7 +206,7 @@ public sealed class SafLocalFileSystem : ILocalFileSystem
 
             var parentUri = DocUri(EnsureDirectory(to.Parent, ct));
             var tmpUri = DocumentsContract.CreateDocument(
-                             _resolver, parentUri, "application/octet-stream", LocalTempNames.ForSafDocument())
+                             _resolver, parentUri, FileMimeType, LocalTempNames.ForSafDocument())
                          ?? throw Fail(ErrorKind.Unknown, $"Provider refused to create the temporary file for '{to}'.");
             long written;
             try
@@ -255,7 +259,11 @@ public sealed class SafLocalFileSystem : ILocalFileSystem
             }
 
             var parentDoc = EnsureDirectory(to.Parent, ct);
-            var sourceParent = from.Parent.IsEmpty ? _rootDocId : Resolve(from.Parent, ct)?.DocId ?? _rootDocId;
+            // a vanished source parent is a fact about the source, not the root: pretending
+            // otherwise makes the provider reject the move as a mystery conflict
+            var sourceParent = from.Parent.IsEmpty
+                ? _rootDocId
+                : Resolve(from.Parent, ct)?.DocId ?? throw NotFound(from.Parent);
             var doc = DocUri(source.DocId);
             if (!string.Equals(sourceParent, parentDoc, StringComparison.Ordinal))
             {
@@ -509,7 +517,7 @@ public sealed class SafLocalFileSystem : ILocalFileSystem
     /// </summary>
     private static long Pump(Stream source, Stream destination, CancellationToken ct)
     {
-        var buffer = new byte[81920];
+        var buffer = new byte[PumpBufferBytes];
         long total = 0;
         int read;
         while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
