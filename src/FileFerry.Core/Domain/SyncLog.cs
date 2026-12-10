@@ -183,11 +183,6 @@ public enum JournalState
     /// Applied — a re-run skips it (resume idempotency).
     /// </summary>
     Applied,
-
-    /// <summary>
-    /// Failure with the reason in the journal; the baseline is not moved.
-    /// </summary>
-    Failed,
 }
 
 /// <summary>

@@ -10,7 +10,8 @@ namespace FileFerry.Core.Ports;
 public interface ISyncStateRepository
 {
     /// <summary>
-    /// Load the pair's baseline (empty list if no runs happened yet).
+    /// Load the pair's baseline (empty list if no runs happened yet); paths are unique —
+    /// the storage keys rows by (pair, path).
     /// </summary>
     Task<IReadOnlyList<FileSnapshot>> LoadBaselineAsync(Guid pairId, CancellationToken ct);
 
@@ -25,7 +26,7 @@ public interface ISyncStateRepository
     Task ReplaceBaselineAsync(Guid pairId, IReadOnlyList<FileSnapshot> baseline, CancellationToken ct);
 
     /// <summary>
-    /// Append a write-ahead-journal record (Planned — before execution, Applied/Failed — after).
+    /// Append a write-ahead-journal record (Planned — before execution, Applied — after).
     /// </summary>
     /// <param name="pairId">Pair whose journal receives the row.</param>
     /// <param name="entry">Journal record; Seq comes from the executor (the plan's 1-based index)
@@ -45,13 +46,14 @@ public interface ISyncStateRepository
 
     /// <summary>
     /// All live write-ahead-journal records of the pair in Seq order (resume contract): the executor
-    /// skips <see cref="JournalState.Applied"/> and repeats Planned/Failed — handlers are idempotent.
+    /// skips <see cref="JournalState.Applied"/> and repeats Planned — handlers are idempotent.
     /// </summary>
     Task<IReadOnlyList<JournalEntry>> LoadJournalAsync(Guid pairId, CancellationToken ct);
 
     /// <summary>
     /// Fold executed/unneeded records after a run completes successfully. The fold is a record
-    /// of what already happened: the storage finishes it with its own patience.
+    /// of what already happened: the caller's token cannot interrupt it — the storage finishes
+    /// with its own patience even after the run itself was stopped.
     /// </summary>
     Task ClearJournalAsync(Guid pairId, CancellationToken ct);
 

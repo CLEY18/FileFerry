@@ -6,7 +6,8 @@ namespace FileFerry.Core.Sync.Execution;
 
 /// <summary>
 /// Execution summary: applied operations (in order) — input for the baseline projection 
-/// plus the failure that stopped the run (the baseline then doesn't move).
+/// plus the failure that stopped the run; applied work still reaches the projection,
+/// which is exactly why a quarantined journal cannot replay it twice.
 /// </summary>
 /// <param name="Applied">Operations carried to Applied state.</param>
 /// <param name="FailedOperation">The operation at fault for the failure; <see langword="null"/> on success.</param>
