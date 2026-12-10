@@ -236,4 +236,5 @@
   <data name="ErrorUnknown" xml:space="preserve"><value>Невідома помилка</value></data>
   <data name="ErrorLocalIo" xml:space="preserve"><value>Помилка сховища пристрою</value></data>
   <data name="ErrorConfig" xml:space="preserve"><value>Помилка конфігурації</value></data>
+  <data name="ErrorBusy" xml:space="preserve"><value>Інший обмін утримує цю пару</value></data>
 </root>

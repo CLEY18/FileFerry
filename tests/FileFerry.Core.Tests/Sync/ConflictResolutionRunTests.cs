@@ -157,7 +157,7 @@ public sealed class ConflictResolutionRunTests
             _pair.Id, RelativePath.Parse("a.txt"), KeepSide.Server, CancellationToken.None);
 
         Assert.True(resolution.IsFailure);
-        Assert.Equal(ErrorKind.Conflict, resolution.Error.Kind);
+        Assert.Equal(ErrorKind.Busy, resolution.Error.Kind);
 
         gate.Release();
         Assert.True((await first).IsSuccess);

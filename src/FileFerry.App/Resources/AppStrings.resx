@@ -236,4 +236,5 @@
   <data name="ErrorUnknown" xml:space="preserve"><value>Unknown error</value></data>
   <data name="ErrorLocalIo" xml:space="preserve"><value>Device storage error</value></data>
   <data name="ErrorConfig" xml:space="preserve"><value>Configuration error</value></data>
+  <data name="ErrorBusy" xml:space="preserve"><value>Another transfer holds this pair</value></data>
 </root>

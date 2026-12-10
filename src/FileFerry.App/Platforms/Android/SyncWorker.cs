@@ -1,5 +1,6 @@
 using Android.Content;
 using AndroidX.Work;
+using FileFerry.Core.Domain;
 using FileFerry.Core.Ports;
 using FileFerry.Core.Sync;
 using Microsoft.Extensions.DependencyInjection;
@@ -121,6 +122,7 @@ public sealed class SyncWorker : Worker
 
         var pairId = Guid.Parse(raw);
         var pairName = InputData?.GetString(PairNameKey);
+        var runNow = InputData?.GetBoolean(RunNowKey, false) ?? false;
 
         var run = provider.GetRequiredService<SyncRun>();
         var status = provider.GetRequiredService<Services.SyncStatusService>();
@@ -132,7 +134,7 @@ public sealed class SyncWorker : Worker
             // The pair being busy is a moment, not an answer, when the caller is the owner's own
             // "now": the order rides a retry and lands when the live run lets go; a scheduled
             // trigger that lost the race keeps its quiet success - the schedule will knock again.
-            return InputData?.GetBoolean(RunNowKey, false) ?? false
+            return runNow
                 ? ListenableWorker.Result.InvokeRetry()!
                 : ListenableWorker.Result.InvokeSuccess()!;
         }
@@ -158,8 +160,7 @@ public sealed class SyncWorker : Worker
         {
             // a "Now" job is the owner's direct order: it runs a paused pair too (the pause guards
             // the schedule, not the person); the periodic job carries no marker and keeps the guard
-            var runTask = run.RunAsync(
-                pairId, linked.Token, ignorePaused: InputData?.GetBoolean(RunNowKey, false) ?? false);
+            var runTask = run.RunAsync(pairId, linked.Token, ignorePaused: runNow);
 
             if (await Task.WhenAny(runTask, firstWork.Task).ConfigureAwait(false) == firstWork.Task
                 && !runTask.IsCompleted)
@@ -169,9 +170,17 @@ public sealed class SyncWorker : Worker
             }
 
             var result = await runTask.ConfigureAwait(false);
-            return result.IsSuccess
-                ? ListenableWorker.Result.InvokeSuccess()!
-                : result.Error.IsTransient ? ListenableWorker.Result.InvokeRetry()! : ListenableWorker.Result.InvokeFailure()!;
+            if (result.IsSuccess)
+            {
+                return ListenableWorker.Result.InvokeSuccess()!;
+            }
+
+            // the engine's gate says the same "busy" the hub gate upstairs says: the owner's
+            // "now" rides the retry to the moment the holder lets go; the scheduled trigger
+            // keeps its quiet success, and a mid-run Conflict (a real state clash) stays a failure
+            return result.Error.IsTransient || (runNow && result.Error.Kind == ErrorKind.Busy)
+                ? ListenableWorker.Result.InvokeRetry()!
+                : ListenableWorker.Result.InvokeFailure()!;
         }
         finally
         {

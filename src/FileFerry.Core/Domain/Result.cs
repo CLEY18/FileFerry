@@ -62,6 +62,12 @@ public enum ErrorKind
     /// nothing to retry before the row itself is fixed.
     /// </summary>
     Config,
+
+    /// <summary>
+    /// The pair's keyed gate is held (one pair, one run) — a moment, not an answer:
+    /// a direct order may ride a retry, a scheduled one simply waits for the next knock.
+    /// </summary>
+    Busy,
 }
 
 /// <summary>

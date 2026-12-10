@@ -44,7 +44,7 @@ public sealed class SyncRunTests
         var second = await run.RunAsync(_pair.Id, CancellationToken.None);
 
         Assert.True(second.IsFailure);
-        Assert.Equal(ErrorKind.Conflict, second.Error.Kind); // invariant: one run per pair
+        Assert.Equal(ErrorKind.Busy, second.Error.Kind); // invariant: one run per pair
         Assert.Equal(1, _scopes.OpenCount); // the other trigger never even reached opening the environment
 
         gate.Release();
@@ -70,7 +70,7 @@ public sealed class SyncRunTests
 
         var refused = await run.RunAsync(_pair.Id, CancellationToken.None);
         Assert.True(refused.IsFailure);
-        Assert.Equal(ErrorKind.Conflict, refused.Error.Kind); // the holder is as good as a live run
+        Assert.Equal(ErrorKind.Busy, refused.Error.Kind); // the holder is as good as a live run
         Assert.Equal(0, _scopes.OpenCount); // the refused trigger never even opened the environment
 
         gate.Dispose();

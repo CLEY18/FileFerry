@@ -100,7 +100,7 @@ public sealed class SyncRun
         if (gate is null)
         {
             return Result<SyncRunReport, SyncError>.Failure(SyncError.Of(
-                ErrorKind.Conflict,
+                ErrorKind.Busy,
                 "The pair already has an active run — one pair, one run — so the trigger was ignored."));
         }
 
@@ -394,7 +394,7 @@ public sealed class SyncRun
         if (gate is null)
         {
             return Result<SyncRunReport, SyncError>.Failure(SyncError.Of(
-                ErrorKind.Conflict,
+                ErrorKind.Busy,
                 "The pair already has an active run — one pair, one run — so the resolution was refused."));
         }
 
