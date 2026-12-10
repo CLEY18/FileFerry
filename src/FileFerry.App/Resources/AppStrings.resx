@@ -30,6 +30,7 @@
   <data name="LoginClose" xml:space="preserve"><value>Close</value></data>
   <data name="LoginTitle" xml:space="preserve"><value>Sign in</value></data>
   <data name="LoginTitleFormat" xml:space="preserve"><value>Sign in to {0}</value></data>
+  <data name="LoginPersistFailed" xml:space="preserve"><value>Confirmed, but the account could not be saved on this device. Try again.</value></data>
   <data name="LoginWaiting" xml:space="preserve"><value>Waiting for confirmation in the window…</value></data>
   <data name="StatusIdle" xml:space="preserve"><value>Waiting</value></data>
   <data name="StatusSyncing" xml:space="preserve"><value>Syncing…</value></data>

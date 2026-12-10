@@ -128,20 +128,39 @@ public sealed class LoginViewModel : Mvvm.ObservableObject
         try
         {
             var done = await _loginFlow.CompleteAsync(challenge, ct);
+            string? persistFailure = null;
             if (done.IsSuccess)
             {
-                await PersistAsync(done.Value, ct); // IO off the UI thread
+                try
+                {
+                    await PersistAsync(done.Value, ct); // IO off the UI thread
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw; // the user closed the screen: the same silence as everywhere else
+                }
+                catch (Exception persist)
+                {
+                    // consent arrived and the store refused it — an exception escaping here would
+                    // stop the spinner in silence; the screen owes the user the unfinished news
+                    persistFailure = persist.GetType().Name;
+                    _diag.Note("Login", persist);
+                }
             }
 
             // The continuation after ConfigureAwait(false) inside Client — Shell/properties only from the UI thread.
             await Application.Current!.Dispatcher.DispatchAsync(async () =>
             {
-                if (done.IsSuccess)
+                if (done.IsSuccess && persistFailure is null)
                 {
                     // The account exists → reset the whole welcome/login stack onto the main pair-list tab;
                     // ".." here would leave the user stuck on the welcome screen until the next app restart.
                     _session.Challenge = null;
                     await _navigation.GoAsync(AppShell.PairListRoute, CancellationToken.None);
+                }
+                else if (done.IsSuccess)
+                {
+                    ErrorText = AppStrings.LoginPersistFailed;
                 }
                 else
                 {

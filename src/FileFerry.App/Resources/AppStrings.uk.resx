@@ -30,6 +30,7 @@
   <data name="LoginClose" xml:space="preserve"><value>Закрити</value></data>
   <data name="LoginTitle" xml:space="preserve"><value>Вхід</value></data>
   <data name="LoginTitleFormat" xml:space="preserve"><value>Вхід на {0}</value></data>
+  <data name="LoginPersistFailed" xml:space="preserve"><value>Підтверджено, але обліковий запис не вдалося зберегти на цьому пристрої. Спробуйте ще раз.</value></data>
   <data name="LoginWaiting" xml:space="preserve"><value>Очікуємо підтвердження у вікні…</value></data>
   <data name="StatusIdle" xml:space="preserve"><value>Очікує</value></data>
   <data name="StatusSyncing" xml:space="preserve"><value>Синхронізує…</value></data>

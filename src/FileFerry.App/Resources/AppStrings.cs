@@ -139,6 +139,11 @@ public static class AppStrings
     public static string LoginTitleFormat => Get();
 
     /// <summary>
+    /// Consent arrived but the local save failed: the sign-in did not finish on this device.
+    /// </summary>
+    public static string LoginPersistFailed => Get();
+
+    /// <summary>
     /// Waiting-for-consent hint shown while polling.
     /// </summary>
     public static string LoginWaiting => Get();
