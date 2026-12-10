@@ -28,24 +28,28 @@ public sealed class SqliteAppIssueLog : IAppIssueLog
             await using (var insert = connection.CreateCommand())
             {
                 insert.CommandText = "INSERT INTO app_issues(at, screen, message) VALUES ($at, $screen, $message);";
-                insert.Parameters.AddWithValue("$at", issue.At.ToString("o", CultureInfo.InvariantCulture));
+                insert.Parameters.AddWithValue("$at", issue.At.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture));
                 insert.Parameters.AddWithValue("$screen", issue.Screen);
                 insert.Parameters.AddWithValue("$message", issue.Message);
                 await insert.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
             }
 
-            await using (var prune = connection.CreateCommand())
+            await using (var byAge = connection.CreateCommand())
             {
-                prune.CommandText = """
-                    DELETE FROM app_issues WHERE at < $cutoff;
+                byAge.CommandText = "DELETE FROM app_issues WHERE at < $cutoff;";
+                byAge.Parameters.AddWithValue("$cutoff", (issue.At - IssueRetention.IssueMaxAge).ToUniversalTime().ToString("o", CultureInfo.InvariantCulture));
+                await byAge.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
+            }
 
+            await using (var byCount = connection.CreateCommand())
+            {
+                byCount.CommandText = """
                     DELETE FROM app_issues WHERE rowid NOT IN (
                         SELECT rowid FROM app_issues ORDER BY at DESC, rowid DESC LIMIT $keep
                     );
                     """;
-                prune.Parameters.AddWithValue("$cutoff", (issue.At - IssueRetention.IssueMaxAge).ToString("o", CultureInfo.InvariantCulture));
-                prune.Parameters.AddWithValue("$keep", IssueRetention.IssueKeep);
-                await prune.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
+                byCount.Parameters.AddWithValue("$keep", IssueRetention.IssueKeep);
+                await byCount.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
             }
         });
 

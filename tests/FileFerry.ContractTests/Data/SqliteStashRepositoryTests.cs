@@ -68,9 +68,28 @@ public sealed class SqliteStashRepositoryTests : IAsyncLifetime
         new(pairId, RelativePath.Parse(stash), RelativePath.Parse(origin),
             DateTimeOffset.Parse(createdAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
 
+    /// <summary>
+    /// Times are stored normalized to UTC: prune and order compare these texts, and a
+    /// mixed-offset column compares lexicographically, not chronologically.
+    /// </summary>
     [Fact]
-    public async Task Add_then_list_round_trips_all_fields()
+    public async Task CreatedAt_is_stored_normalized_to_utc()
     {
+        await _stash.AddAsync(
+            Entry(_pairA, "FileFerry Trash/s/a.txt", "a.txt", "2026-11-11T12:00:00.0000000+02:00"),
+            CancellationToken.None);
+
+        await using var connection = new SqliteConnection($"Data Source={_dbPath}");
+        await connection.OpenAsync(CancellationToken.None);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT created_at FROM stash_meta WHERE pair_id = $pair;";
+        command.Parameters.AddWithValue("$pair", _pairA.ToString("D"));
+
+        Assert.Equal("2026-11-11T10:00:00.0000000+00:00", await command.ExecuteScalarAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Add_then_list_round_trips_all_fields()    {
         var entry = Entry(_pairA, "FileFerry Trash/2026-11-11T10-00-00Z/Проєкти/звіт.md", "Проєкти/звіт.md", "2026-11-11T10:00:00.0000000+02:00");
         await _stash.AddAsync(entry, CancellationToken.None);
 

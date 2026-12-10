@@ -67,8 +67,35 @@ public sealed class StashIndexingLocalFileSystem : ILocalFileSystem
         IndexOnCopyAsync(from, to, ct);
 
     /// <inheritdoc />
-    public Task<Result<Ok, SyncError>> MoveAsync(RelativePath from, RelativePath to, CancellationToken ct) =>
-        _inner.MoveAsync(from, to, ct);
+    public async Task<Result<Ok, SyncError>> MoveAsync(RelativePath from, RelativePath to, CancellationToken ct)
+    {
+        var moved = await _inner.MoveAsync(from, to, ct).ConfigureAwait(false);
+        if (moved.IsFailure || (!IsStashPath(from) && !IsStashPath(to)))
+        {
+            return moved;
+        }
+
+        try
+        {
+            // into the stash the move is a capture (origin is the source); out of it the row
+            // dies with the path; a stash-internal rename keeps no row that could lie
+            if (IsStashPath(from))
+            {
+                await _index.RemoveUnderAsync(_pairId, from, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                await _index.AddAsync(new StashEntry(_pairId, to, from, _clock.UtcNow), ct).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return Result<Ok, SyncError>.Failure(
+                SyncError.Of(ErrorKind.Unknown, $"The stash-copy index for the move '{from}' -> '{to}' was not updated.", ex));
+        }
+
+        return moved;
+    }
 
     /// <inheritdoc />
     public Task<Result<Ok, SyncError>> DeleteAsync(RelativePath path, CancellationToken ct) =>

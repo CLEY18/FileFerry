@@ -241,19 +241,24 @@ public sealed class SqliteSyncStateRepository : ISyncStateRepository
             // the journal history is a ring like the issue log: presentation data expiring by age
             // and count (IssueRetention in Core). The rows this run just wrote are the freshest -
             // a prune can never eat the run that saves it.
-            await using (var prune = connection.CreateCommand())
+            await using (var byAge = connection.CreateCommand())
             {
-                prune.Transaction = tx;
-                prune.CommandText = """
-                    DELETE FROM sync_events WHERE at < $cutoff;
+                byAge.Transaction = tx;
+                byAge.CommandText = "DELETE FROM sync_events WHERE at < $cutoff;";
+                byAge.Parameters.AddWithValue("$cutoff", WriteTime((runLog.FinishedAt ?? runLog.StartedAt) - IssueRetention.SyncEventMaxAge));
+                await byAge.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
+            }
 
+            await using (var byCount = connection.CreateCommand())
+            {
+                byCount.Transaction = tx;
+                byCount.CommandText = """
                     DELETE FROM sync_events WHERE rowid NOT IN (
                         SELECT rowid FROM sync_events ORDER BY at DESC, rowid DESC LIMIT $keep
                     );
                     """;
-                prune.Parameters.AddWithValue("$cutoff", WriteTime((runLog.FinishedAt ?? runLog.StartedAt) - IssueRetention.SyncEventMaxAge));
-                prune.Parameters.AddWithValue("$keep", IssueRetention.SyncEventKeep);
-                await prune.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
+                byCount.Parameters.AddWithValue("$keep", IssueRetention.SyncEventKeep);
+                await byCount.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
             }
 
             await tx.CommitAsync(patience).ConfigureAwait(false);
@@ -349,7 +354,7 @@ public sealed class SqliteSyncStateRepository : ISyncStateRepository
     /// Time → durable text format (NULL when absent).
     /// </summary>
     private static object WriteTime(DateTimeOffset? value) =>
-        value?.ToString("o", CultureInfo.InvariantCulture) ?? (object)DBNull.Value;
+        value?.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture) ?? (object)DBNull.Value;
 
     /// <summary>
     /// Time from the text format; <see langword="null"/> for NULL.

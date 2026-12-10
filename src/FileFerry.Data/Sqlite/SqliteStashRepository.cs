@@ -36,7 +36,7 @@ public sealed class SqliteStashRepository : IStashRepository
             command.Parameters.AddWithValue("$pair", entry.PairId.ToString("D"));
             command.Parameters.AddWithValue("$stash", entry.StashPath.ToString());
             command.Parameters.AddWithValue("$origin", entry.OriginPath.ToString());
-            command.Parameters.AddWithValue("$created", entry.CreatedAt.ToString("o", CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("$created", entry.CreatedAt.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture));
             await command.ExecuteNonQueryAsync(patience).ConfigureAwait(false);
         });
 

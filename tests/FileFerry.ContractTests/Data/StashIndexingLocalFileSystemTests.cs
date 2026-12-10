@@ -73,6 +73,42 @@ public sealed class StashIndexingLocalFileSystemTests
     }
 
     /// <summary>
+    /// A move into the buffer is a capture just like a copy: bytes arriving under a stamp
+    /// without a row would be invisible to the buffer screen, the purge and the restore.
+    /// </summary>
+    [Fact]
+    public async Task Move_into_stash_indexes_the_capture()
+    {
+        await Seed("a.txt");
+        var destination = RelativePath.Parse("FileFerry Trash/2026-11-11T00-00-00Z/a.txt");
+
+        var moved = await _sut.MoveAsync(RelativePath.Parse("a.txt"), destination, CancellationToken.None);
+
+        Assert.True(moved.IsSuccess);
+        var entry = Assert.Single(_index.Added);
+        Assert.Equal(destination, entry.StashPath);
+        Assert.Equal(RelativePath.Parse("a.txt"), entry.OriginPath);
+    }
+
+    /// <summary>
+    /// A copy moving out of the buffer stops being a copy: its row must die with the path,
+    /// or the index promises a restore the disk no longer holds.
+    /// </summary>
+    [Fact]
+    public async Task Move_out_of_stash_unindexes_the_vanished_copy()
+    {
+        var copy = RelativePath.Parse("FileFerry Trash/d/a.txt");
+        await Seed("a.txt");
+        await _sut.CopyAsync(RelativePath.Parse("a.txt"), copy, CancellationToken.None);
+        _index.Removed.Clear();
+
+        var moved = await _sut.MoveAsync(copy, RelativePath.Parse("back/a.txt"), CancellationToken.None);
+
+        Assert.True(moved.IsSuccess);
+        Assert.Equal([copy], _index.Removed);
+    }
+
+    /// <summary>
     /// A directory delete of the buffer takes the files with it — the rows for the copies nested
     /// inside must not survive: a surviving row promises the buffer screen a restore of bytes
     /// the disk no longer holds.

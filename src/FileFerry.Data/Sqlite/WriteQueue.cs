@@ -14,6 +14,9 @@ public sealed class WriteQueue : IAsyncDisposable
         new UnboundedChannelOptions { SingleReader = true });
     private readonly Task _pump;
 
+    /// <summary>The pump's context: a write must not enqueue another (the pump waits for it).</summary>
+    private static readonly AsyncLocal<bool> InsideWrite = new();
+
     /// <summary>
     /// Create the queue and start its reading executor.
     /// </summary>
@@ -22,6 +25,7 @@ public sealed class WriteQueue : IAsyncDisposable
     /// <summary>
     /// Enqueue one write unit and await its execution (or that write's failure). The work
     /// carries its own patience: whatever cancellation its closure holds reaches it in the pump.
+    /// Never called from inside another write — a reentrant enqueue is refused outright.
     /// </summary>
     public Task RunAsync(Func<Task> work)
     {
@@ -44,6 +48,13 @@ public sealed class WriteQueue : IAsyncDisposable
 
     private Task EnqueueAsync(Func<CancellationToken, Task> work)
     {
+        if (InsideWrite.Value)
+        {
+            throw new InvalidOperationException(
+                "A write must not enqueue another: the pump waits for the item it executes, "
+                + "so a reentrant call would wait forever for the pump that waits for it.");
+        }
+
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         return _queue.Writer.TryWrite(new WorkItem(work, completion))
             ? completion.Task
@@ -65,6 +76,7 @@ public sealed class WriteQueue : IAsyncDisposable
     /// </summary>
     private async Task PumpAsync()
     {
+        InsideWrite.Value = true;
         await foreach (var item in _queue.Reader.ReadAllAsync().ConfigureAwait(false))
         {
             try
