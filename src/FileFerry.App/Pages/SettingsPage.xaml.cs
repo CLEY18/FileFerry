@@ -10,6 +10,9 @@ public sealed partial class SettingsPage : ContentPage
 {
     private readonly SettingsViewModel _viewModel;
 
+    /// <summary>The reload of the current appearance: departure stops it, a return starts a fresh one.</summary>
+    private CancellationTokenSource? _loadCts;
+
     public SettingsPage(SettingsViewModel viewModel)
     {
         _viewModel = viewModel;
@@ -21,13 +24,16 @@ public sealed partial class SettingsPage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
-        _ = _viewModel.RefreshAsync(CancellationToken.None);
+        _loadCts?.Cancel(); // at most one reload alive: the returning screen replaces the stale one
+        var cts = _loadCts = new CancellationTokenSource();
+        _ = _viewModel.RefreshAsync(cts.Token);
     }
 
     /// <inheritdoc />
     protected override void OnDisappearing()
     {
         base.OnDisappearing();
+        _loadCts?.Cancel(); // a closed screen must not keep reading settings for nobody
         _viewModel.Detach(); // confirmations must not outlive the screen that asked for them
     }
 }

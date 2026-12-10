@@ -211,6 +211,13 @@ public sealed class SettingsViewModel : Mvvm.ObservableObject
         }
         catch (Exception ex)
         {
+            if (_detached)
+            {
+                // the alert of a departed screen would pop over whatever the user reached next;
+                // returning to this screen reloads it and the failure says itself again
+                return;
+            }
+
             // a reload that fails silently leaves the screen on stale values with no trace
             _diag.Note("Settings", ex); // the safe line stays on screen, the witness goes to the store
             await _dialogs.ShowAlertAsync(

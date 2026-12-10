@@ -50,7 +50,6 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
         _navigation = navigation;
         _dialogs = dialogs;
         _diag = diag;
-        _diag = diag;
         _scheduler = scheduler;
         _status = status;
         _gate = gate;
