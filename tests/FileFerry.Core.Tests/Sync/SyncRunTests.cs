@@ -78,6 +78,31 @@ public sealed class SyncRunTests
         Assert.True(after.IsSuccess); // a released gate is not a poisoned one
     }
 
+    /// <summary>
+    /// A timeout surfacing as TaskCanceledException while nobody cancelled is not a stop —
+    /// it must book a failure with a witness, not a silent RunCancelled.
+    /// </summary>
+    [Fact]
+    public async Task ForeignCancellation_FailsTheRun_NotACancelledSuccess()
+    {
+        await SeedLocalAsync("a.txt", "A");
+        _scopes.Add(new SyncRunScope(_pair, _local, _remote, new CancelThrowingProbe()));
+
+        var result = await Engine().RunAsync(_pair.Id, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        var log = (await _state.RecentRunsAsync(_pair.Id, 5, CancellationToken.None)).Single();
+        Assert.Equal(SyncRunOutcome.Failed, log.Outcome);
+        Assert.Contains(log.Events, static e => e.Kind == EventKind.RunFailed);
+    }
+
+    /// <summary>Probe that throws an unbound cancellation: the seam of an inner timeout.</summary>
+    private sealed class CancelThrowingProbe : IAvailabilityProbe
+    {
+        public Task<Result<ServerStatus, SyncError>> ProbeAsync(CancellationToken ct) =>
+            throw new TaskCanceledException("the answer window closed");
+    }
+
     [Fact]
     public async Task Race_DifferentPairs_AreNotSerialized()
     {

@@ -125,7 +125,7 @@ public sealed class SyncRun
             return await RunPipelineAsync(runId, pairId, startedAt, events, ct, ignorePaused)
                 .ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             // Cancellation is a working situation (the Worker stopped the run): unfinished steps are already in the journal.
             events.Add(MakeEvent(EventKind.RunCancelled, SyncEventOutcome.Warning));
@@ -408,7 +408,7 @@ public sealed class SyncRun
                 return await ResolvePipelineAsync(runId, pairId, path, side, folder, startedAt, events, ct)
                     .ConfigureAwait(false);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 // cut between steps: applied evidence is journaled, the next run resumes the rest.
                 events.Add(MakeEvent(EventKind.RunCancelled, SyncEventOutcome.Warning));
