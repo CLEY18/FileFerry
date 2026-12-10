@@ -16,6 +16,9 @@ namespace FileFerry.Client.WebDav;
 /// The deterministic <see cref="TransferIdFor"/> (hash of destination+size) ties a dead
 /// transaction to its (destination, size) pair: the next attempt finds the leftover site by name
 /// and wipes it — an upload never resumes from half-written chunks of a stranger, it starts clean.
+/// The wipe presumes serialized movement: "one pair, one run" in the engine keeps a pair from
+/// writing the same site twice at once, and nothing here serializes across pairs — two pairs
+/// pointed at one path would wipe each other's transactions.
 /// </summary>
 internal sealed class ChunkedV2Uploader
 {

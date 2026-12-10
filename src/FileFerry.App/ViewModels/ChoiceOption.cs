@@ -14,6 +14,7 @@ public sealed class ChoiceOption : OptionChip
     public ChoiceOption(SyncSchedule value, string label)
         : base(label) => Value = value;
 
+    /// <summary>The schedule this chip selects.</summary>
     public SyncSchedule Value { get; }
 
     /// <summary>

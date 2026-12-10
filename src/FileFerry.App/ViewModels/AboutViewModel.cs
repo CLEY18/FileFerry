@@ -37,9 +37,12 @@ public sealed class AboutViewModel : Mvvm.ObservableObject
     /// </summary>
     public string VersionLine { get; } = string.Format(AppStrings.AboutVersion, AppInfo.Current.VersionString);
 
+    /// <summary>Opens the source repository in the system browser.</summary>
     public Mvvm.AsyncRelayCommand SourceCommand { get; }
 
+    /// <summary>Opens the repository's issue tracker in the system browser.</summary>
     public Mvvm.AsyncRelayCommand BugsCommand { get; }
 
+    /// <summary>Opens the in-app privacy summary.</summary>
     public Mvvm.AsyncRelayCommand PrivacyCommand { get; }
 }

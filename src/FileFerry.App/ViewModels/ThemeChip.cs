@@ -7,8 +7,10 @@ namespace FileFerry.App.ViewModels;
 /// </summary>
 public sealed class ThemeChip : OptionChip
 {
+    /// <summary>Creates the chip for one palette mode.</summary>
     public ThemeChip(ThemeMode value, string label)
         : base(label) => Value = value;
 
+    /// <summary>The mode this chip selects.</summary>
     public ThemeMode Value { get; }
 }
