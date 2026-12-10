@@ -39,8 +39,16 @@ public sealed class PreferencesGeneralSettings : IGeneralSettings
     private const string WifiOnlyKey = "settings.default_wifi_only";
 
     /// <inheritdoc />
-    public SyncSchedule DefaultSchedule =>
-        (SyncSchedule)Preferences.Default.Get(ScheduleKey, (int)SyncSchedule.Every15Minutes);
+    public SyncSchedule DefaultSchedule
+    {
+        get
+        {
+            // Preferences is outside the app's type system: an unknown number never reaches
+            // the scheduler or the picker - it reads back as the default
+            var stored = (SyncSchedule)Preferences.Default.Get(ScheduleKey, (int)SyncSchedule.Every15Minutes);
+            return Enum.IsDefined(stored) ? stored : SyncSchedule.Every15Minutes;
+        }
+    }
 
     /// <inheritdoc />
     public bool DefaultWifiOnly => Preferences.Default.Get(WifiOnlyKey, true);

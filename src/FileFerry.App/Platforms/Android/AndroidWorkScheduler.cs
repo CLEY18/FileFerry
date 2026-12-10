@@ -33,7 +33,7 @@ public sealed class AndroidWorkScheduler : ISyncScheduler
             return;
         }
 
-        var interval = TimeSpan.FromMinutes((int)schedule);
+        var interval = SyncScheduleMap.ToInterval(schedule);
         var request = new PeriodicWorkRequest.Builder(typeof(SyncWorker), interval)
             .SetInputData(Input(pairId, pair.DisplayName))
             .SetConstraints(Constraints(pair))

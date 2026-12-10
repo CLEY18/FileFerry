@@ -32,6 +32,11 @@ internal static class SyncForeground
     private static readonly Dictionary<Guid, int> Slots = [];
     private static readonly object OwnerGate = new();
 
+    /// <summary>The table mark of a pair that shares the base id; releasing the last of them cancels it.</summary>
+    private const int OverflowSlot = -1;
+
+    private static int OverflowHolders;
+
     /// <summary>
     /// <c>ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC</c> (0x1, API 29). The constant is marked
     /// obsolete in Mono.Android (the type was removed from the enum in the SDK 36 reference), but
@@ -51,7 +56,7 @@ internal static class SyncForeground
         {
             if (Slots.TryGetValue(pairId, out var claimed))
             {
-                return NotificationIdBase + claimed + 1;
+                return claimed == OverflowSlot ? NotificationIdBase : NotificationIdBase + claimed + 1;
             }
 
             for (var slot = 0; slot < SlotCapacity; slot++)
@@ -63,8 +68,11 @@ internal static class SyncForeground
                 }
             }
 
-            return NotificationIdBase; // more live transfers than slots: sharing the legacy id
-                                       // is the honest degradation - rare, and no worse than before
+            // more live transfers than slots: sharing the legacy id is the honest degradation -
+            // the claim is still recorded, so the last of the overflow holders dismisses it
+            Slots[pairId] = OverflowSlot;
+            OverflowHolders++;
+            return NotificationIdBase;
         }
     }
 
@@ -106,6 +114,16 @@ internal static class SyncForeground
             if (!Slots.Remove(pairId, out slot))
             {
                 return;
+            }
+
+            if (slot == OverflowSlot)
+            {
+                OverflowHolders--;
+                if (OverflowHolders > 0)
+                {
+                    // the shared notification still speaks for other transfers that overflowed
+                    return;
+                }
             }
         }
 

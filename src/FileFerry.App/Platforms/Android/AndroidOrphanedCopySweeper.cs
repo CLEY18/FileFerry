@@ -71,7 +71,7 @@ public sealed class AndroidOrphanedCopySweeper : IOrphanedCopySweeper
         {
             // the sweep is a courtesy, not a gate: whatever it did not finish, the next start finishes
             // - but a courtesy that fails every boot deserves a witness, not silence
-            Android.Util.Log.WriteLine(Android.Util.LogPriority.Warn, "FileFerry", "orphan sweep did not finish: " + ex);
+            Android.Util.Log.WriteLine(Android.Util.LogPriority.Warn, "FileFerry", "orphan sweep did not finish: " + ex.GetType().Name);
         }
     }
 }

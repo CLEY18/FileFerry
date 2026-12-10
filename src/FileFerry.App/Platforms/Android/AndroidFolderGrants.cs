@@ -40,7 +40,7 @@ public sealed class AndroidFolderGrants : IFolderGrants
             // a broken or already-gone grant is the wanted end state; the release must not
             // turn the deletion it documents into a crash - but the platform's protest belongs
             // in the log, silence here would hide a release that never happened
-            Android.Util.Log.WriteLine(Android.Util.LogPriority.Warn, "FileFerry", "grant release failed: " + ex);
+            Android.Util.Log.WriteLine(Android.Util.LogPriority.Warn, "FileFerry", "grant release failed: " + ex.GetType().Name);
         }
     }
 

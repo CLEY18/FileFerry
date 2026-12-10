@@ -231,8 +231,12 @@ public sealed class SafLocalFileSystem : ILocalFileSystem
                 throw Fail(ErrorKind.Conflict, $"Provider refused to remove the old '{to}' to make room.");
             }
 
-            var renamed = DocumentsContract.RenameDocument(_resolver, tmpUri, to.Name)
-                          ?? throw Fail(ErrorKind.Conflict, $"Provider rejected the temporary-file rename to '{to}'.");
+            var renamed = DocumentsContract.RenameDocument(_resolver, tmpUri, to.Name);
+            if (renamed is null)
+            {
+                TryDeleteDoc(tmpUri);
+                throw Fail(ErrorKind.Conflict, $"Provider rejected the temporary-file rename to '{to}'.");
+            }
             NotifyMedia(GetDocId(renamed));
             // evidence as the provider sees the fresh copy (same rule as WriteAsync: the baseline
             // must record a time the scan can actually show, or every next run sees a phantom change)

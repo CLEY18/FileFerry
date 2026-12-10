@@ -612,23 +612,31 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
 
     /// <summary>
     /// "When next": paused → "Paused", Manual → "Manual only", else ≈ finish + interval
-    /// (details use absolute time).
+    /// rolled forward to the future (details use absolute time; WorkManager may have slept
+    /// through whole intervals while the app was closed — the line must never promise past).
     /// </summary>
-    private static string NextRunText(FolderPair pair, SyncRunLog? latest, DateTimeOffset now) =>
-        pair.Paused
-            ? AppStrings.DetailsNextPaused
-            : pair.Schedule switch
-            {
-                SyncSchedule.Manual => AppStrings.DetailsNextManual,
-                _ => string.Format(
-                    AppStrings.DetailsNextAt,
-                    ((latest?.FinishedAt ?? latest?.StartedAt ?? now) + ScheduleInterval(pair.Schedule)).ToLocalTime().ToString("HH:mm")),
-            };
+    private static string NextRunText(FolderPair pair, SyncRunLog? latest, DateTimeOffset now)
+    {
+        if (pair.Paused)
+        {
+            return AppStrings.DetailsNextPaused;
+        }
 
-    /// <summary>
-    /// Minute values of the schedule enum (0 — manual, not used here).
-    /// </summary>
-    private static TimeSpan ScheduleInterval(SyncSchedule schedule) => TimeSpan.FromMinutes((int)schedule);
+        if (pair.Schedule == SyncSchedule.Manual)
+        {
+            return AppStrings.DetailsNextManual;
+        }
+
+        var interval = SyncScheduleMap.ToInterval(pair.Schedule);
+        var next = latest?.FinishedAt ?? latest?.StartedAt ?? now;
+        do
+        {
+            next += interval;
+        }
+        while (next <= now);
+
+        return string.Format(AppStrings.DetailsNextAt, next.ToLocalTime().ToString("HH:mm"));
+    }
 
     /// <summary>
     /// Run summary per the microcopy; success uses the same text as the pair list chip.
