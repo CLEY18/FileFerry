@@ -14,7 +14,6 @@ public sealed class FlyoutRow : Grid
 
     public FlyoutRow()
     {
-        ThemeState.Instance.PropertyChanged += OnThemeStamp;
         Loaded += OnAttached;
         Unloaded += OnDetached;
         BindingContextChanged += (_, _) => Repaint();
@@ -24,6 +23,10 @@ public sealed class FlyoutRow : Grid
 
     private void OnAttached(object? sender, EventArgs e)
     {
+        // one stamp hook per living row: the singleton must not outlive the drawer that built it
+        ThemeState.Instance.PropertyChanged -= OnThemeStamp;
+        ThemeState.Instance.PropertyChanged += OnThemeStamp;
+
         var shell = Shell.Current;
         if (shell is not null && !ReferenceEquals(_watchedShell, shell))
         {
@@ -35,7 +38,11 @@ public sealed class FlyoutRow : Grid
         Repaint();
     }
 
-    private void OnDetached(object? sender, EventArgs e) => ReleaseShell();
+    private void OnDetached(object? sender, EventArgs e)
+    {
+        ThemeState.Instance.PropertyChanged -= OnThemeStamp;
+        ReleaseShell();
+    }
 
     private void OnNavigated(object? sender, ShellNavigatedEventArgs e) => Repaint();
 
