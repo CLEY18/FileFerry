@@ -29,16 +29,51 @@ public sealed class MergePlanner
     /// <param name="changes">Output of <see cref="DiffEngine"/>.</param>
     public PlanningResult Plan(SyncRunContext context, IReadOnlyList<Change> changes)
     {
-        var pending = changes.ToList();
-        var conflicts = new List<ConflictNote>();
-        var emissions = new List<PlannedOp>();
-        var quarantined = new List<RelativePath>();
-        var quarantinedIncoming = new List<RelativePath>();
-        var now = context.Now;
+        var draft = new Draft(context, changes);
 
         // ── 1. Rename: two-part baseline↔side matching by evidence ──
-        EmitMoves(emissions, context, pending, propagateToRemote: true);
-        EmitMoves(emissions, context, pending, propagateToRemote: false);
+        EmitMoves(draft.Emissions, context, draft.Pending, propagateToRemote: true);
+        EmitMoves(draft.Emissions, context, draft.Pending, propagateToRemote: false);
+
+        QuarantineIncomingTwinAdds(draft);
+        ResolveAddCollisions(draft);
+        EmitDirectRules(draft);
+
+        return PruneQuarantined(draft);
+    }
+
+    /// <summary>
+    /// The plan under construction: the not-yet-consumed changes, the emissions, the notes and
+    /// the two quarantine ledgers. Every pass reads and extends the same lists; the carrier
+    /// keeps them together instead of a seven-parameter trail between the passes.
+    /// </summary>
+    private sealed class Draft
+    {
+        public Draft(SyncRunContext context, IReadOnlyList<Change> changes)
+        {
+            Context = context;
+            Pending = changes.ToList();
+            Now = context.Now;
+        }
+
+        public SyncRunContext Context { get; }
+        public DateTimeOffset Now { get; }
+        public List<Change> Pending { get; }
+        public List<ConflictNote> Conflicts { get; } = [];
+        public List<PlannedOp> Emissions { get; } = [];
+        public List<RelativePath> Quarantined { get; } = [];
+        public List<RelativePath> QuarantinedIncoming { get; } = [];
+    }
+
+    /// <summary>
+    /// Incoming adds the receiving side already holds in another spelling of the name.
+    /// </summary>
+    private static void QuarantineIncomingTwinAdds(Draft draft)
+    {
+        var context = draft.Context;
+        var pending = draft.Pending;
+        var conflicts = draft.Conflicts;
+        var quarantinedIncoming = draft.QuarantinedIncoming;
 
         // ── 1.5. One-sided adds whose receiving side already holds another case of the path ──
         // The write would land on the twin: the case-insensitive device aliases (the provider
@@ -68,6 +103,21 @@ public sealed class MergePlanner
                 quarantinedIncoming.Add(add.Path);
             }
         }
+
+    }
+
+    /// <summary>
+    /// A local-added and a remote-added name that collide case-insensitively: keep both versions
+    /// (files) or quarantine the shape for a human rename (folders).
+    /// </summary>
+    private void ResolveAddCollisions(Draft draft)
+    {
+        var pending = draft.Pending;
+        var conflicts = draft.Conflicts;
+        var emissions = draft.Emissions;
+        var quarantined = draft.Quarantined;
+        var quarantinedIncoming = draft.QuarantinedIncoming;
+        var now = draft.Now;
 
         // ── 2. Case-collision between local-added and remote-added ──
         var adds = pending.Where(static c => c.Kind == ChangeKind.Added).ToArray();
@@ -115,6 +165,21 @@ public sealed class MergePlanner
             emissions.Add(new PlannedOp(Phase.Write, rival.Path.Depth, new SyncOperation(OperationKind.DownloadToLocal, rival.Path, null, rival.Remote!)));
             conflicts.Add(new ConflictNote(ConflictKind.CaseCollision, localAdd.Path));
         }
+
+    }
+
+    /// <summary>
+    /// The direct rule per remaining change: add, modify, delete-through-stash, reconvene, conflict.
+    /// </summary>
+    private void EmitDirectRules(Draft draft)
+    {
+        var pending = draft.Pending;
+        var context = draft.Context;
+        var conflicts = draft.Conflicts;
+        var emissions = draft.Emissions;
+        var quarantined = draft.Quarantined;
+        var quarantinedIncoming = draft.QuarantinedIncoming;
+        var now = draft.Now;
 
         // ── 3. Remaining changes — direct rules ──
         foreach (var change in pending)
@@ -200,6 +265,19 @@ public sealed class MergePlanner
                     break;
             }
         }
+
+    }
+
+    /// <summary>
+    /// The quarantine's final sweep: operations and notes inside a quarantined subtree leave
+    /// the plan — the note speaks for the whole shape until the rename dissolves it.
+    /// </summary>
+    private static PlanningResult PruneQuarantined(Draft draft)
+    {
+        var emissions = draft.Emissions;
+        var conflicts = draft.Conflicts;
+        var quarantined = draft.Quarantined;
+        var quarantinedIncoming = draft.QuarantinedIncoming;
 
         // The quarantine is absolute: whatever pointed inside a folder-conflict subtree (child
         // writes, nested collision copies, nested rows) leaves the plan — the note covers the
