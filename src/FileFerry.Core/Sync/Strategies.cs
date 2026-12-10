@@ -76,7 +76,7 @@ public sealed class StashPolicy(StashPolicyOptions options) : IStashPolicy
     /// <inheritdoc cref="IStashPolicy.StashDestination"/>
     public RelativePath StashDestination(RelativePath path, DateTimeOffset now)
     {
-        var stamp = now.ToUniversalTime().ToString("yyyyMMdd'T'HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        var stamp = now.ToUniversalTime().ToString("yyyyMMdd'T'HHmmssfff", System.Globalization.CultureInfo.InvariantCulture);
         return RelativePath.Parse($"{Options.FolderName}/{stamp}").Combine(path);
     }
 

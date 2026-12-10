@@ -15,6 +15,7 @@ namespace FileFerry.Core.Tests.Sync;
 public sealed class ConflictFolderResolverTests
 {
     private const string Stamp = "20260101T000000"; // the MutableClock's instant, UTC-formatted
+    private const string StashStamp = "20260101T000000000"; // the same instant at the stash's millisecond precision
     private const string ConflictSuffix = $" (conflict {Stamp})";
 
     private readonly MutableClock _clock = new();
@@ -62,6 +63,22 @@ public sealed class ConflictFolderResolverTests
         Assert.Equal($"clash{ConflictSuffix}", Assert.Single(file.Value.Operations).Path.ToString());
     }
 
+    /// <summary>
+    /// A dotfile has no extension to move around: the BCL split hands back the whole name as
+    /// one (and an empty stem), so the rename must go through ConflictCopyNames.Split —
+    /// otherwise the target starts with a space and the dot is lost from the stem.
+    /// </summary>
+    [Fact]
+    public void Rename_DotFile_TargetKeepsTheNameWhole()
+    {
+        var plan = ConflictResolver.BuildFolder(
+            Note(".htaccess"), FolderAction.RenameLocal,
+            Local(File(".htaccess")), Remote(Dir(".htaccess")), _stash, _clock.UtcNow);
+
+        Assert.True(plan.IsSuccess);
+        Assert.Equal($".htaccess{ConflictSuffix}", Assert.Single(plan.Value.Operations).Path.ToString());
+    }
+
     [Fact]
     public void Rename_ChosenSideVanished_NotFound()
     {
@@ -87,9 +104,9 @@ public sealed class ConflictFolderResolverTests
 
         // the buffer first: both server files arrive under the stamped stash path
         Assert.Equal(OperationKind.DownloadToLocal, ops[0].Kind);
-        Assert.Equal($"FileFerry Trash/{Stamp}/docs/b.txt", ops[0].Path.ToString());
+        Assert.Equal($"FileFerry Trash/{StashStamp}/docs/b.txt", ops[0].Path.ToString());
         Assert.Equal(OperationKind.DownloadToLocal, ops[1].Kind);
-        Assert.Equal($"FileFerry Trash/{Stamp}/docs/sub/x.txt", ops[1].Path.ToString());
+        Assert.Equal($"FileFerry Trash/{StashStamp}/docs/sub/x.txt", ops[1].Path.ToString());
 
         // then every deletion, deepest path first — the folders go last, emptied of their children
         var deletions = ops.Skip(2).Select(static op => (op.Kind, op.Path.ToString())).ToArray();
@@ -115,9 +132,9 @@ public sealed class ConflictFolderResolverTests
         var ops = plan.Value.Operations;
 
         Assert.Equal(OperationKind.CopyLocal, ops[0].Kind);
-        Assert.Equal($"FileFerry Trash/{Stamp}/Docs/a.txt", ops[0].Path.ToString());
+        Assert.Equal($"FileFerry Trash/{StashStamp}/Docs/a.txt", ops[0].Path.ToString());
         Assert.Equal(OperationKind.CopyLocal, ops[1].Kind);
-        Assert.Equal($"FileFerry Trash/{Stamp}/Docs/deep/z.txt", ops[1].Path.ToString());
+        Assert.Equal($"FileFerry Trash/{StashStamp}/Docs/deep/z.txt", ops[1].Path.ToString());
         Assert.All(ops.Skip(2), static op => Assert.Equal(OperationKind.DeleteLocal, op.Kind));
         Assert.Equal("Docs", ops[^1].Path.ToString());
         Assert.Equal(EntryKind.Directory, ops[^1].After!.Kind);
@@ -136,7 +153,7 @@ public sealed class ConflictFolderResolverTests
             op =>
             {
                 Assert.Equal(OperationKind.CopyLocal, op.Kind);
-                Assert.Equal($"FileFerry Trash/{Stamp}/clash", op.Path.ToString());
+                Assert.Equal($"FileFerry Trash/{StashStamp}/clash", op.Path.ToString());
             },
             op =>
             {

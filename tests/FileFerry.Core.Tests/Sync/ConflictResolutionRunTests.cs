@@ -328,7 +328,7 @@ public sealed class ConflictResolutionRunTests
 
         Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : string.Empty);
         // stop rule: every vanished server file rests in the buffer first
-        var stamp = StampOf(_clock.UtcNow);
+        var stamp = StampOfStash(_clock.UtcNow);
         var stash = (await _local.SnapshotAsync(CancellationToken.None)).Value
             .Where(static s => !s.IsDirectory && s.Path.StartsWith(Trash))
             .Select(static s => s.Path.ToString()).ToArray();
@@ -358,7 +358,7 @@ public sealed class ConflictResolutionRunTests
             _pair.Id, RelativePath.Parse("Docs"), FolderAction.DeleteLocal, CancellationToken.None);
 
         Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : string.Empty);
-        var stamp = StampOf(_clock.UtcNow);
+        var stamp = StampOfStash(_clock.UtcNow);
         var stash = (await _local.SnapshotAsync(CancellationToken.None)).Value
             .Where(static s => !s.IsDirectory && s.Path.StartsWith(Trash))
             .Select(static s => s.Path.ToString()).ToArray();
@@ -464,10 +464,16 @@ public sealed class ConflictResolutionRunTests
 
 
     /// <summary>
-    /// The stamp embedded into conflict-copy and stash names at this moment (UTC, the engine's format).
+    /// The stamp embedded into conflict names at this moment (UTC, the engine's format).
     /// </summary>
     private static string StampOf(DateTimeOffset now) =>
         now.ToUniversalTime().ToString("yyyyMMdd'T'HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The stamp folder of a stash copy at this moment: millisecond-precise, the buffer's slot.
+    /// </summary>
+    private static string StampOfStash(DateTimeOffset now) =>
+        now.ToUniversalTime().ToString("yyyyMMdd'T'HHmmssfff", System.Globalization.CultureInfo.InvariantCulture);
 
     // --- environment ---
 

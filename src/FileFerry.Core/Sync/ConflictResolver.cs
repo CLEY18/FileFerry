@@ -269,9 +269,8 @@ public static class ConflictResolver
     {
         var stamp = now.ToUniversalTime().ToString("yyyyMMdd'T'HHmmss", System.Globalization.CultureInfo.InvariantCulture);
         var suffix = $" (conflict {stamp})";
-        var name = entry.IsDirectory
-            ? path.Name + suffix
-            : System.IO.Path.GetFileNameWithoutExtension(path.Name) + suffix + System.IO.Path.GetExtension(path.Name);
+        var (stem, extension) = ConflictCopyNames.Split(path.Name);
+        var name = entry.IsDirectory ? path.Name + suffix : stem + suffix + extension;
         return path.Parent.Combine(name);
     }
 
