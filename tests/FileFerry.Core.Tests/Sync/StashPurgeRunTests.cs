@@ -117,6 +117,53 @@ public sealed class StashPurgeRunTests
     }
 
     /// <summary>
+    /// The tail's promise: an OCE is not the only thing housekeeping can do to itself. A purge
+    /// index that cannot be enumerated must not reach the outer catch — the run whose operations
+    /// are all applied and projected keeps its report and says in the journal what was skipped.
+    /// </summary>
+    [Fact]
+    public async Task Tail_IndexThrows_RunKeepsItsReportWithAWarning()
+    {
+        await SeedStashCopyAsync("old/e.txt", age: TimeSpan.FromDays(40));
+        _scopes.Add(new SyncRunScope(_pair, _local, _remote, _probe));
+        var engine = new SyncRun(
+            _scopes,
+            new SyncPlanner(new MergePlanner(new KeepBothStrategy(), _stash), _stash),
+            _state,
+            _stash,
+            _clock,
+            stashIndex: new ListingFailingIndex(_stashIndex));
+
+        var result = await engine.RunAsync(_pair.Id, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        var log = (await _state.RecentRunsAsync(_pair.Id, 5, CancellationToken.None)).Single();
+        Assert.Equal(SyncRunOutcome.Success, log.Outcome);
+        var warning = Assert.Single(log.Events, static e => e.Kind == EventKind.HousekeepingSkipped);
+        Assert.Equal(SyncEventOutcome.Warning, warning.Outcome);
+    }
+
+    /// <summary>
+    /// Wrapper: <see cref="ListAsync"/> always fails (a corrupted index read).
+    /// </summary>
+    private sealed class ListingFailingIndex(InMemoryStashRepository inner) : IStashRepository
+    {
+        public Task<IReadOnlyList<StashEntry>> ListAsync(Guid pairId, CancellationToken ct) =>
+            throw new InvalidOperationException("the index is unreadable");
+
+        public Task AddAsync(StashEntry entry, CancellationToken ct) => inner.AddAsync(entry, ct);
+
+        public Task RemoveAsync(Guid pairId, RelativePath stashPath, CancellationToken ct) =>
+            inner.RemoveAsync(pairId, stashPath, ct);
+
+        public Task RemoveUnderAsync(Guid pairId, RelativePath stashPrefix, CancellationToken ct) =>
+            inner.RemoveUnderAsync(pairId, stashPrefix, ct);
+
+        public Task<IReadOnlyList<OrphanedStashEntry>> ListOrphansAsync(CancellationToken ct) =>
+            inner.ListOrphansAsync(ct);
+    }
+
+    /// <summary>
     /// A fresh copy in the buffer with index age <paramref name="age"/>; returns its snapshot.
     /// </summary>
     private async Task<FileSnapshot> SeedStashCopyAsync(string relative, TimeSpan age)

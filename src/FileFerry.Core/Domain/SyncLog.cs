@@ -101,6 +101,12 @@ public enum EventKind
     /// Resume tolerated a failed remote scan — the baseline got no fresh evidence this run.
     /// </summary>
     RemoteScanSkipped,
+
+    /// <summary>
+    /// The run's tail (buffer purge, temp sweep) fell over and was skipped; the computed
+    /// result stands untouched. Argument <c>detail</c> — the exception's type name.
+    /// </summary>
+    HousekeepingSkipped,
 }
 
 /// <summary>

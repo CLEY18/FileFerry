@@ -336,9 +336,16 @@ public sealed class SyncRun
                 await LocalTempSweeper.SweepAsync(scope.Local, _stash, sweepEvidence, ct).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             // the tail was cut between fragments or entries; the computed report stands as it is
+        }
+        catch (Exception ex)
+        {
+            // the other half of the promise above: an OCE is not the only thing the tail can do
+            // to itself, and a fallen sweep or purge is no reason to zero an applied-and-projected
+            // run — the report stands, the journal names what fell by its type
+            events.Add(MakeEvent(EventKind.HousekeepingSkipped, SyncEventOutcome.Warning, detail: ex.GetType().Name));
         }
 
         var outcome = report.Completed
