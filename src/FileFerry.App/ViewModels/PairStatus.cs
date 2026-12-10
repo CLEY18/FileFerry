@@ -1,7 +1,7 @@
 namespace FileFerry.App.ViewModels;
 
 /// <summary>
-/// Pair status for the SyncStatusBadge chip (six states). A presentation projection
+/// Pair status for the SyncStatusBadge chip (five states). A presentation projection
 /// of the engine's run states; live transitions will be fed by <c>SyncStatusService</c>.
 /// </summary>
 public enum PairStatus

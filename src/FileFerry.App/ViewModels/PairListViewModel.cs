@@ -119,11 +119,6 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
     }
 
     /// <summary>
-    /// List is empty — show EmptyState.
-    /// </summary>
-    public bool IsEmpty => Items.Count == 0;
-
-    /// <summary>
     /// Data refresh in progress — RefreshView indicator; blocks card actions.
     /// </summary>
     public bool IsBusy
@@ -343,7 +338,6 @@ public sealed class PairListViewModel : Mvvm.ObservableObject
                 Items.Add(item);
             }
 
-            Raise(nameof(IsEmpty));
 
             // Without a server connection this screen has nothing to show and every action
             // on it dead-ends — send the user to the welcome screen instead of an empty shell.

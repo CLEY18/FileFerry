@@ -396,14 +396,9 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
     }
 
     /// <summary>
-    /// Journal is non-empty → show the list, else "No events yet".
+    /// Journal is empty — "No events yet" (no converter needed in XAML).
     /// </summary>
-    public bool HasJournal => Journal.Count > 0;
-
-    /// <summary>
-    /// Journal is empty (mirror of <see cref="HasJournal"/>) — no converter needed in XAML.
-    /// </summary>
-    public bool ShowLogEmpty => !HasJournal;
+    public bool ShowLogEmpty => Journal.Count == 0;
 
     /// <summary>
     /// Second run-status line: duration and event count (details use absolute time).
@@ -606,7 +601,6 @@ public sealed class PairDetailsViewModel : Mvvm.ObservableObject
             }
         }
 
-        Raise(nameof(HasJournal));
         Raise(nameof(ShowLogEmpty)); // XAML watches ShowLogEmpty specifically; without it "No events yet" never hides
     }
 

@@ -23,7 +23,6 @@ public sealed class ConflictsViewModel : Mvvm.ObservableObject
     private readonly Services.Diagnostics _diag;
     private readonly SyncRun _syncRun;
     private Guid _pairId;
-    private bool _isEmpty = true;
     private bool _detached; // the departure the resolutions must read: work stays, the screen's voice goes
 
     public ConflictsViewModel(ISyncStateRepository state, IClock clock, IAppDialogs dialogs, Services.Diagnostics diag, SyncRun syncRun)
@@ -52,15 +51,6 @@ public sealed class ConflictsViewModel : Mvvm.ObservableObject
     /// Conflict rows (Warning events of recent runs), newest first.
     /// </summary>
     public ObservableCollection<ConflictRow> Items { get; } = [];
-
-    /// <summary>
-    /// List is empty → reassuring EmptyState.
-    /// </summary>
-    public bool IsEmpty
-    {
-        get => _isEmpty;
-        private set => Set(ref _isEmpty, value);
-    }
 
     /// <summary>
     /// "Keep server version" action (confirmation → engine resolution). Passes the whole row.
@@ -152,7 +142,6 @@ public sealed class ConflictsViewModel : Mvvm.ObservableObject
                     Items.Add(row);
                 }
 
-                IsEmpty = Items.Count == 0;
             });
         }
         catch (OperationCanceledException)

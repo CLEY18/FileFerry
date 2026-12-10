@@ -27,7 +27,6 @@ public sealed class StashViewModel : Mvvm.ObservableObject
     private readonly SyncStatusService _status;
     private readonly PairLockRegistry _locks;
     private Guid _pairId;
-    private bool _isEmpty = true;
     private bool _isBusy;
     private bool _detached; // the departure the restore must read: work stays, the screen's voice goes
 
@@ -67,15 +66,6 @@ public sealed class StashViewModel : Mvvm.ObservableObject
     /// Copy rows (freshest on top — repository order).
     /// </summary>
     public ObservableCollection<StashRow> Items { get; } = [];
-
-    /// <summary>
-    /// List is empty → reassuring EmptyState with the TTL promise.
-    /// </summary>
-    public bool IsEmpty
-    {
-        get => _isEmpty;
-        private set => Set(ref _isEmpty, value);
-    }
 
     /// <summary>
     /// "Restore" action: a copy from the stash to the origin, with confirmation.
@@ -146,7 +136,6 @@ public sealed class StashViewModel : Mvvm.ObservableObject
                     Items.Add(row);
                 }
 
-                IsEmpty = Items.Count == 0;
             });
         }
         catch (OperationCanceledException)

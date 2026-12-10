@@ -7,7 +7,6 @@
     xmlns:res="clr-namespace:FileFerry.App.Resources"
     xmlns:theming="clr-namespace:FileFerry.App.Theming"
     xmlns:tok="clr-namespace:FileFerry.App"
-    xmlns:views="clr-namespace:FileFerry.App.Views"
     xmlns:vm="clr-namespace:FileFerry.App.ViewModels"
     x:DataType="vm:PairDetailsViewModel"
     BackgroundColor="{DynamicResource Background}"

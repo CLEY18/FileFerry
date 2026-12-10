@@ -28,7 +28,6 @@ public sealed class LogViewModel : Mvvm.ObservableObject
     private readonly IAppDialogs _dialogs;
     private readonly Services.Diagnostics _diag;
     private IReadOnlyList<LogRow> _allRows = [];
-    private bool _isEmpty = true;
     private bool _detached; // the departure the journal must read: the rows stay read, the screen's voice goes
 
     public LogViewModel(IFolderPairRepository pairs, ISyncStateRepository state, IAppIssueLog issues, IAppDialogs dialogs, Services.Diagnostics diag)
@@ -72,15 +71,6 @@ public sealed class LogViewModel : Mvvm.ObservableObject
     /// Rows shown after filtering (newest on top).
     /// </summary>
     public ObservableCollection<LogRow> Items { get; } = [];
-
-    /// <summary>
-    /// Empty journal — calm EmptyState.
-    /// </summary>
-    public bool IsEmpty
-    {
-        get => _isEmpty;
-        private set => Set(ref _isEmpty, value);
-    }
 
     /// <summary>
     /// Silences the departed screen (page.OnDisappearing): the journal owes no alert to a
@@ -175,6 +165,5 @@ public sealed class LogViewModel : Mvvm.ObservableObject
             Items.Add(row);
         }
 
-        IsEmpty = Items.Count == 0;
     }
 }
