@@ -140,7 +140,7 @@ public sealed class SyncRun
             // and the journal must say what happened — a silent death would leave the user without a
             // trace and WorkManager without a verdict.
             return await FailAsync(runId, pairId, startedAt,
-                SyncError.Of(ErrorKind.Unknown, $"{ex.GetType().Name}: {ex.Message}", ex),
+                SyncError.Of(ErrorKind.Unknown, DiagnosticRedactor.Redact($"{ex.GetType().Name}: {ex.Message}"), ex),
                 EventPhrases.FailPipeline, events).ConfigureAwait(false);
         }
     }
@@ -421,7 +421,7 @@ public sealed class SyncRun
                 // the same last resort as the plain run: the resolution contract is Result plus
                 // cancellation, everything else is a bug the run-log records as a failure
                 return await FailAsync(runId, pairId, startedAt,
-                    SyncError.Of(ErrorKind.Unknown, $"{ex.GetType().Name}: {ex.Message}", ex),
+                    SyncError.Of(ErrorKind.Unknown, DiagnosticRedactor.Redact($"{ex.GetType().Name}: {ex.Message}"), ex),
                     EventPhrases.FailPipeline, events).ConfigureAwait(false);
             }
         }

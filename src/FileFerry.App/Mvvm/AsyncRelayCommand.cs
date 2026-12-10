@@ -1,4 +1,5 @@
 using System.Windows.Input;
+using FileFerry.Core.Domain;
 
 namespace FileFerry.App.Mvvm;
 
@@ -22,7 +23,7 @@ public sealed class AsyncRelayCommand : ICommand
     /// so a screen failure could vanish exactly when it most needed a witness.
     /// </summary>
     private static void Report(Exception exception) =>
-        Android.Util.Log.Error("FileFerry", $"A screen command failed: {exception}");
+        Android.Util.Log.Error("FileFerry", "A screen command failed: " + DiagnosticRedactor.Redact(exception.ToString()));
 
     /// <summary>
     /// Creates the command without a parameter (the screen's primary action).
