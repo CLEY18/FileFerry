@@ -43,15 +43,7 @@ public static class GlyphMapping
 
     public const string Error = "\uF8B6";
 
-    /// <summary>
-    /// Offline / server unavailable.
-    /// </summary>
-    public const string CloudOff = "\uE2C1";
 
-    /// <summary>
-    /// Pair paused.
-    /// </summary>
-    public const string PauseCircle = "\uE1A2";
 
     /// <summary>
     /// Add a pair (FAB).
@@ -65,10 +57,6 @@ public static class GlyphMapping
 
     public const string Settings = "\uE8B8";
 
-    /// <summary>
-    /// Event log.
-    /// </summary>
-    public const string Article = "\uEF42";
 
     /// <summary>
     /// Row action (context menu).
@@ -80,10 +68,6 @@ public static class GlyphMapping
     /// </summary>
     public const string Dns = "\uE875";
 
-    /// <summary>
-    /// Theme.
-    /// </summary>
-    public const string DarkMode = "\uE51C";
 
     /// <summary>
     /// Drill-down navigation (RemoteBrowserRow).

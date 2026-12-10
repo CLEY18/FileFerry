@@ -63,7 +63,6 @@ public sealed record PairListItem(
         PairStatus.Success => AppStrings.StatusSuccess,
         PairStatus.Conflict => AppStrings.StatusConflict,
         PairStatus.Error => AppStrings.StatusErrorChip,
-        PairStatus.Offline => AppStrings.StatusOffline,
         _ => AppStrings.StatusIdle,
     };
 

@@ -31,8 +31,4 @@ public enum PairStatus
     /// </summary>
     Error,
 
-    /// <summary>
-    /// The server is unreachable.
-    /// </summary>
-    Offline,
 }

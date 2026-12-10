@@ -39,7 +39,6 @@
   <data name="ChipConflictFew" xml:space="preserve"><value>конфлікти</value></data>
   <data name="ChipConflictOne" xml:space="preserve"><value>конфлікт</value></data>
   <data name="StatusErrorChip" xml:space="preserve"><value>Помилка</value></data>
-  <data name="StatusOffline" xml:space="preserve"><value>Сервер недоступний</value></data>
   <data name="AccountChipEmpty" xml:space="preserve"><value>Сервер не підключено</value></data>
   <data name="AccountInsecure" xml:space="preserve"><value>Без шифрування</value></data>
   <data name="PairCardLocalPrefix" xml:space="preserve"><value>Файли пристрою</value></data>

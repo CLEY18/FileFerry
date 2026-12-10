@@ -39,7 +39,6 @@
   <data name="ChipConflictFew" xml:space="preserve"><value>conflicts</value></data>
   <data name="ChipConflictOne" xml:space="preserve"><value>conflict</value></data>
   <data name="StatusErrorChip" xml:space="preserve"><value>Error</value></data>
-  <data name="StatusOffline" xml:space="preserve"><value>Server unavailable</value></data>
   <data name="AccountChipEmpty" xml:space="preserve"><value>No server connected</value></data>
   <data name="AccountInsecure" xml:space="preserve"><value>Unencrypted</value></data>
   <data name="PairCardLocalPrefix" xml:space="preserve"><value>Device files</value></data>

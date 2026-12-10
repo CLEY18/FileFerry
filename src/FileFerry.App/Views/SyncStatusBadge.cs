@@ -107,7 +107,6 @@ public sealed class SyncStatusBadge : ContentView
         ViewModels.PairStatus.Success => (NoBackground, GlyphMapping.CheckCircle, "StatusSuccess"),
         ViewModels.PairStatus.Conflict => ("StatusWarningContainer", GlyphMapping.Merge, "StatusWarning"),
         ViewModels.PairStatus.Error => ("StatusErrorContainer", GlyphMapping.Error, "StatusError"),
-        ViewModels.PairStatus.Offline => ("SurfaceVariant", GlyphMapping.CloudOff, "TextSecondary"),
         _ => ("SurfaceVariant", GlyphMapping.Sync, "TextSecondary"),
     };
 

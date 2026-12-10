@@ -50,10 +50,4 @@ public sealed record Change(
     RelativePath Path,
     FileSnapshot? Base = null,
     FileSnapshot? Local = null,
-    FileSnapshot? Remote = null)
-{
-    /// <summary>
-    /// Whether evidence of change exists on both sides at once (conflict candidate).
-    /// </summary>
-    public bool IsTwoSided => Kind == ChangeKind.Both;
-}
+    FileSnapshot? Remote = null);

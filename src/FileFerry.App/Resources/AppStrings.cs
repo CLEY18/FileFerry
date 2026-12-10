@@ -184,11 +184,6 @@ public static class AppStrings
     public static string StatusErrorChip => Get();
 
     /// <summary>
-    /// Offline state chip; term.
-    /// </summary>
-    public static string StatusOffline => Get();
-
-    /// <summary>
     /// Header DNS chip on the pair list when there is no account at all.
     /// </summary>
     public static string AccountChipEmpty => Get();

@@ -29,16 +29,11 @@ public static class DesignTokens
     /// </summary>
     public const double Space24 = 24;
 
-    public const double Space32 = 32;
 
     public const double ScreenPadding = Space16;
 
     public const double SectionSpacing = Space24;
 
-    /// <summary>
-    /// Minimum touch target per the Nextcloud guidelines.
-    /// </summary>
-    public const double TouchTargetMin = 34;
 
     /// <summary>
     /// Touch target on the Android canvas (rows, action icons).
@@ -94,17 +89,12 @@ public static class DesignTokens
 
     public const double InputHeight = 48;
 
-    public const double RadiusChip = 4;
 
     /// <summary>
     /// Radius of buttons, input fields and card rows.
     /// </summary>
     public const double RadiusControl = 8;
 
-    /// <summary>
-    /// Radius of dialogs and bottom sheets.
-    /// </summary>
-    public const double RadiusDialog = 12;
 
     /// <summary>
     /// Status-chip radius ("pill"): as tall as the chip itself — a deliberately
@@ -122,7 +112,5 @@ public static class DesignTokens
     /// </summary>
     public const double IconEmpty = 56;
 
-    public const double IconEmptyMin = 48;
 
-    public const double IconEmptyMax = 64;
 }
