@@ -22,6 +22,7 @@ public sealed class LoginFlowV2Client : ILoginFlow
     private readonly HttpClient _httpClient;
     private readonly LoginFlowOptions _options;
     private readonly ITaskDelay _delay;
+    private readonly IClock _clock;
 
     // the wire contract: web defaults (case-insensitive camelCase)
     private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web);
@@ -32,11 +33,24 @@ public sealed class LoginFlowV2Client : ILoginFlow
     /// <param name="httpClient">Client without baseline authorization headers (the flow runs pre-auth).</param>
     /// <param name="options">Protocol timings (poll interval, max wait); <c>null</c> — <see cref="LoginFlowOptions.Defaults"/>.</param>
     /// <param name="delay">Pause mechanics (a fake in tests); <c>null</c> — real <see cref="TaskDelay"/>.</param>
-    public LoginFlowV2Client(HttpClient httpClient, LoginFlowOptions? options = null, ITaskDelay? delay = null)
+    /// <param name="clock">The wall clock the consent window is measured on; <c>null</c> — UTC now.</param>
+    public LoginFlowV2Client(
+        HttpClient httpClient,
+        LoginFlowOptions? options = null,
+        ITaskDelay? delay = null,
+        IClock? clock = null)
     {
         _httpClient = httpClient;
         _options = options ?? LoginFlowOptions.Defaults;
         _delay = delay ?? new TaskDelay();
+        _clock = clock ?? new UtcNowClock();
+    }
+
+    /// <summary>The production clock: plain UTC now.</summary>
+    private sealed class UtcNowClock : IClock
+    {
+        /// <inheritdoc />
+        public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
     }
 
     /// <inheritdoc />
@@ -142,7 +156,7 @@ public sealed class LoginFlowV2Client : ILoginFlow
     /// <inheritdoc />
     public async Task<Result<LoginCredentials, SyncError>> CompleteAsync(LoginChallenge challenge, CancellationToken ct)
     {
-        var waited = TimeSpan.Zero;
+        var deadline = _clock.UtcNow + _options.MaxWait;
         while (true)
         {
             ct.ThrowIfCancellationRequested();
@@ -160,7 +174,7 @@ public sealed class LoginFlowV2Client : ILoginFlow
                 return Result<LoginCredentials, SyncError>.Failure(outcome.Error);
             }
 
-            if (waited >= _options.MaxWait)
+            if (_clock.UtcNow >= deadline)
             {
                 return Result<LoginCredentials, SyncError>.Failure(temporary
                     ? outcome.Error
@@ -169,7 +183,6 @@ public sealed class LoginFlowV2Client : ILoginFlow
 
             var pause = temporary ? _options.PollInterval * _options.RateLimitBackoffFactor : _options.PollInterval;
             await _delay.DelayAsync(pause, ct).ConfigureAwait(false);
-            waited += pause;
         }
     }
 

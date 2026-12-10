@@ -114,6 +114,12 @@ public static class MultistatusParser
             trimmed = trimmed[..query];
         }
 
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var absolute)
+            && (absolute.Scheme == Uri.UriSchemeHttp || absolute.Scheme == Uri.UriSchemeHttps))
+        {
+            trimmed = absolute.AbsolutePath; // RFC 4918 allows fully-qualified hrefs; proxies do send them
+        }
+
         var decoded = Uri.UnescapeDataString(trimmed);
         // the prefix decodes under the same rule as the href: the account login itself can be
         // written outside ASCII, and the configured base address carries it escaped - comparing

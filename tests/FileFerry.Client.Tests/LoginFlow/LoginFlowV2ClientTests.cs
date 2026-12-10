@@ -5,6 +5,7 @@ using FileFerry.Client.Retry;
 using FileFerry.Client.WebDav;
 using FileFerry.ContractTests;
 using FileFerry.Core.Domain;
+using FileFerry.Core.Fakes;
 using FileFerry.Core.Ports;
 
 namespace FileFerry.Client.Tests.LoginFlow;
@@ -305,14 +306,38 @@ public sealed class LoginFlowV2ClientTests
             MaxWait = TimeSpan.FromSeconds(2),
         };
         var handler = new ScriptedHandler(Text(HttpStatusCode.NotFound, string.Empty));
-        var delay = new RecordingDelay();
-        var flow = new LoginFlowV2Client(new HttpClient(handler), options, delay);
+        var clock = new MutableClock();
+        var delay = new RecordingDelay(clock);
+        var flow = new LoginFlowV2Client(new HttpClient(handler), options, delay, clock);
 
         var error = (await flow.CompleteAsync(Challenge(), CT)).Error;
 
         Assert.Equal(ErrorKind.Network, error.Kind);
         Assert.Equal(2, delay.Delays.Count); // pause budget equals MaxWait — no more
         Assert.Equal(TimeSpan.FromSeconds(2), TimeSpan.FromTicks(delay.Delays.Sum(static d => d.Ticks)));
+    }
+
+    /// <summary>
+    /// The window is wall-clock: slow polls spend it themselves, not only the pauses between
+    /// them — a sum of pauses alone lets the "did not confirm in time" promise stretch forever.
+    /// </summary>
+    [Fact]
+    public async Task Complete_SlowPolls_GiveUpOnWallClock_NotOnPauseSum()
+    {
+        var clock = new MutableClock();
+        var options = LoginFlowOptions.Defaults with
+        {
+            PollInterval = TimeSpan.FromMilliseconds(1),
+            MaxWait = TimeSpan.FromSeconds(2),
+        };
+        var handler = new SlowPollHandler(clock, TimeSpan.FromSeconds(1));
+        var flow = new LoginFlowV2Client(
+            new HttpClient(handler), options, new RecordingDelay(clock), clock);
+
+        var error = (await flow.CompleteAsync(Challenge(), CT)).Error;
+
+        Assert.Equal(ErrorKind.Network, error.Kind);
+        Assert.Equal(2, handler.Requests); // each slow poll itself eats a second of the window
     }
 
     [Fact]
@@ -503,7 +528,7 @@ public sealed class LoginFlowV2ClientTests
     /// <summary>
     /// Deterministic pause mechanics: records the requested duration instead of sleeping.
     /// </summary>
-    private sealed class RecordingDelay : ITaskDelay
+    private sealed class RecordingDelay(MutableClock? clock = null) : ITaskDelay
     {
         /// <summary>
         /// Recorded pauses (in policy units).
@@ -515,7 +540,28 @@ public sealed class LoginFlowV2ClientTests
         {
             ct.ThrowIfCancellationRequested();
             Delays.Add(delay);
+            clock?.Advance(delay); // pauses spend real window too
             return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>
+    /// Answers "still pending" (404) while charging the clock for the time each poll takes.
+    /// </summary>
+    private sealed class SlowPollHandler(MutableClock clock, TimeSpan cost) : HttpMessageHandler
+    {
+        /// <summary>Polls seen so far.</summary>
+        public int Requests { get; private set; }
+
+        /// <inheritdoc />
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Requests++;
+            clock.Advance(cost);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound)
+            {
+                Content = new StringContent(string.Empty),
+            });
         }
     }
 

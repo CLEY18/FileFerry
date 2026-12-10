@@ -15,6 +15,47 @@ public sealed class MultistatusParserTests
     private const string Prefix = "/remote.php/dav/files/anna/";
 
     /// <summary>
+    /// RFC 4918 allows fully-qualified hrefs and rewriting proxies do send them: the listing
+    /// must own them as its own paths, not die on a prefix miss.
+    /// </summary>
+    [Fact]
+    public void AbsoluteHrefs_LoseSchemeAndAuthority_BeforeThePrefixCheck()
+    {
+        const string Xml = """
+            <?xml version="1.0"?>
+            <d:multistatus xmlns:d="DAV:">
+              <d:response>
+                <d:href>https://example.com/remote.php/dav/files/anna/sync/plain.txt</d:href>
+                <d:propstat>
+                  <d:prop>
+                    <d:getetag>"e1"</d:getetag>
+                    <d:getcontentlength>12</d:getcontentlength>
+                  </d:prop>
+                  <d:status>HTTP/1.1 200 OK</d:status>
+                </d:propstat>
+              </d:response>
+              <d:response>
+                <d:href>http://example.com/remote.php/dav/files/anna/sync/sub/</d:href>
+                <d:propstat>
+                  <d:prop>
+                    <d:resourcetype><d:collection/></d:resourcetype>
+                    <d:getetag>"d1"</d:getetag>
+                  </d:prop>
+                  <d:status>HTTP/1.1 200 OK</d:status>
+                </d:propstat>
+              </d:response>
+            </d:multistatus>
+            """;
+
+        var parsed = MultistatusParser.Parse(Xml, Prefix);
+
+        Assert.True(parsed.IsSuccess, parsed.IsFailure ? parsed.Error.Message : string.Empty);
+        var byPath = parsed.Value.ToDictionary(static e => e.Path.ToString());
+        Assert.Equal("\"e1\"", byPath["sync/plain.txt"].ETag);
+        Assert.Equal(EntryKind.Directory, byPath["sync/sub"].Kind);
+    }
+
+    /// <summary>
     /// Realistic Depth-1 response on the folder-pair root: self entry, a directory whose name is
     /// written in another script ("Rozdil"), a PDF with a query, a file with a 404-propstat.
     /// </summary>

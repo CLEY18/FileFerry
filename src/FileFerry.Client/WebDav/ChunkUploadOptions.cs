@@ -20,8 +20,17 @@ public sealed record ChunkUploadOptions
     /// </summary>
     public long ChunkedThresholdBytes { get; init; } = 10L * 1024 * 1024;
 
+    private int _chunkSizeBytes = 10 * 1024 * 1024;
+
     /// <summary>
     /// Size of one chunk when slicing the stream (chunk-size-aligned offsets — a protocol condition).
+    /// A non-positive chunk slices an upload into nothing that can ever arrive: rejected at init.
     /// </summary>
-    public int ChunkSizeBytes { get; init; } = 10 * 1024 * 1024;
+    public int ChunkSizeBytes
+    {
+        get => _chunkSizeBytes;
+        init => _chunkSizeBytes = value > 0
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(ChunkSizeBytes), value, "A chunk must carry bytes.");
+    }
 }

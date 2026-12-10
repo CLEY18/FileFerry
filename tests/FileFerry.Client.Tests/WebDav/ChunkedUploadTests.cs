@@ -222,6 +222,44 @@ public sealed class ChunkedUploadTests : IDisposable
         await AssertFileBytesAsync(store, "tiny-stream.bin", payload);
     }
 
+    /// <summary>
+    /// The port's promise — the adapter does not close the input stream: not on the plain
+    /// path, and not through the head-splice wrapper either (a retried upload reads it again).
+    /// </summary>
+    [Fact]
+    public async Task Non_seekable_write_never_closes_the_callers_stream()
+    {
+        var store = _server.CreateStore(TinyChunks);
+        await store.CreateFolderAsync(RemotePath.Parse("keep"), CT);
+        await using var content = new ForwardOnlyStream(RandomBytes(500)); // past the threshold: head-splice path
+
+        (await store.WriteAsync(RemotePath.Parse("keep/blob.bin"), content, CT)).AssertOk();
+
+        Assert.False(content.WasDisposed);
+    }
+
+    [Fact]
+    public void Zero_chunk_size_is_rejected_at_init()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(static () => new ChunkUploadOptions { ChunkSizeBytes = 0 });
+    }
+
+    /// <summary>
+    /// The DAV root is the base address itself: creating it would MKCOL the host root
+    /// (a path outside the user's tree), so the door answers without any request.
+    /// </summary>
+    [Fact]
+    public async Task CreateFolder_on_the_root_conflicts_without_a_request()
+    {
+        var store = _server.CreateStore(TinyChunks);
+
+        var result = await store.CreateFolderAsync(RemotePath.Root, CT);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(ErrorKind.Conflict, result.Error.Kind);
+        Assert.Empty(_server.RequestLog);
+    }
+
     private static readonly CancellationToken CT = CancellationToken.None;
 
     /// <summary>
@@ -254,6 +292,9 @@ public sealed class ChunkedUploadTests : IDisposable
     private sealed class ForwardOnlyStream : Stream
     {
         private readonly MemoryStream _inner;
+
+        /// <summary>Whether the stream was disposed (the adapter must not do it).</summary>
+        public bool WasDisposed { get; private set; }
 
         /// <summary>
         /// Wrapper over <paramref name="payload"/> with CanSeek == false.
@@ -295,6 +336,7 @@ public sealed class ChunkedUploadTests : IDisposable
         /// <inheritdoc />
         protected override void Dispose(bool disposing)
         {
+            WasDisposed = true;
             if (disposing)
             {
                 _inner.Dispose();

@@ -140,6 +140,14 @@ public sealed class WebDavRemoteStore : IWritableRemoteStore
     /// <inheritdoc />
     public async Task<Result<RemoteEntry, SyncError>> CreateFolderAsync(RemotePath folder, CancellationToken ct)
     {
+        if (folder.IsRoot)
+        {
+            // the root is the base address itself: the request would target the host root,
+            // a path outside the user's tree — the DAV root always exists and is never created
+            return Result<RemoteEntry, SyncError>.Failure(SyncError.Of(
+                ErrorKind.Conflict, "The root of the user's DAV tree always exists; it is not a folder to create."));
+        }
+
         var sent = await _transport.SendAsync(
             () => new HttpRequestMessage(new HttpMethod("MKCOL"), new Uri(_transport.BaseAddress, folder.ToEncodedPath() + "/")),
             ct: ct).ConfigureAwait(false);
@@ -297,8 +305,12 @@ public sealed class WebDavRemoteStore : IWritableRemoteStore
         return Result<RemoteEntry, SyncError>.Success(new RemoteEntry(file, EntryKind.File, size ?? 0, ETag: etag));
     }
 
+    /// <summary>The head buffer's opening capacity; it doubles toward the threshold, never bigger.</summary>
+    private const int HeadBufferStartBytes = 64 * 1024;
+
     /// <summary>
-    /// Unknown size: read "threshold+1" bytes of head into memory; it fits — PUT, otherwise — chunked without resume.
+    /// Unknown size: read "threshold+1" bytes of head into memory — the buffer grows to that
+    /// ceiling instead of being born with it; it fits — PUT, otherwise — chunked without resume.
     /// </summary>
     private async Task<Result<RemoteEntry, SyncError>> WriteUnknownSizeAsync(
         RemotePath file,
@@ -306,11 +318,16 @@ public sealed class WebDavRemoteStore : IWritableRemoteStore
         CancellationToken ct)
     {
         var threshold = Math.Max(1, (int)Math.Min(_chunked!.ThresholdBytes, int.MaxValue));
-        var head = new byte[threshold + 1];
+        var head = new byte[Math.Min(threshold + 1L, HeadBufferStartBytes)];
         var filled = 0;
-        while (filled < head.Length)
+        while (filled < threshold + 1)
         {
-            var read = await content.ReadAsync(head.AsMemory(filled), ct).ConfigureAwait(false);
+            if (filled == head.Length)
+            {
+                Array.Resize(ref head, (int)Math.Min(threshold + 1L, head.Length * 2L));
+            }
+
+            var read = await content.ReadAsync(head.AsMemory(filled, head.Length - filled), ct).ConfigureAwait(false);
             if (read == 0)
             {
                 break;
@@ -458,15 +475,5 @@ public sealed class WebDavRemoteStore : IWritableRemoteStore
         /// <inheritdoc />
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
-        /// <inheritdoc />
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                _rest.Dispose();
-            }
-
-            base.Dispose(disposing);
-        }
     }
 }
