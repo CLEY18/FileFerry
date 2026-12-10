@@ -39,8 +39,8 @@ public static class ConflictEvents
     public static bool IsFolderConflict(SyncEvent e) =>
         IsConflictRow(e)
         && e.Args is { } args
-        && args.TryGetValue("folder", out var marker)
-        && marker == "1";
+        && args.TryGetValue(SyncEventArgs.Folder, out var marker)
+        && marker == SyncEventArgs.FolderMarker;
 
     /// <summary>
     /// Conflicts of the run window that no resolution has acknowledged yet (the badge count).

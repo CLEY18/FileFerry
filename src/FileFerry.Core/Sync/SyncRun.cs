@@ -283,7 +283,7 @@ public sealed class SyncRun
                 events.Add(MakeEvent(
                     EventKind.ConflictDetected, SyncEventOutcome.Warning, conflict.Path,
                     conflict: conflict.Kind.ToString(),
-                    folder: conflict.Folder ? "1" : null));
+                    folder: conflict.Folder ? SyncEventArgs.FolderMarker : null));
             }
 
             // a name the scan carried in several Unicode spellings: one keeps the slot (deterministic
@@ -539,18 +539,8 @@ public sealed class SyncRun
         {
             events.Add(MakeEvent(
                 EventKind.ConflictResolved, SyncEventOutcome.Success, path,
-                side: folder switch
-                {
-                    FolderAction.RenameLocal or FolderAction.DeleteLocal => "local",
-                    FolderAction.RenameServer or FolderAction.DeleteServer => "server",
-                    _ => side == KeepSide.Local ? "local" : "server",
-                },
-                action: folder switch
-                {
-                    FolderAction.RenameServer or FolderAction.RenameLocal => "rename",
-                    FolderAction.DeleteServer or FolderAction.DeleteLocal => "delete",
-                    _ => null,
-                }));
+                side: SyncEventArgs.SideOf(folder, side),
+                action: SyncEventArgs.ActionOf(folder)));
         }
 
         await _baseline
@@ -620,13 +610,13 @@ public sealed class SyncRun
         string? action = null)
     {
         Dictionary<string, string>? args = null;
-        if (count is { } n) (args ??= [])["count"] = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        if (detail is { } d) (args ??= [])["detail"] = d;
-        if (label is { } l) (args ??= [])["label"] = l;
-        if (conflict is { } c) (args ??= [])["conflict"] = c;
-        if (side is { } s) (args ??= [])["side"] = s;
-        if (folder is { } f) (args ??= [])["folder"] = f;
-        if (action is { } a) (args ??= [])["action"] = a;
+        if (count is { } n) (args ??= [])[SyncEventArgs.Count] = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (detail is { } d) (args ??= [])[SyncEventArgs.Detail] = d;
+        if (label is { } l) (args ??= [])[SyncEventArgs.Label] = l;
+        if (conflict is { } c) (args ??= [])[SyncEventArgs.Conflict] = c;
+        if (side is { } s) (args ??= [])[SyncEventArgs.Side] = s;
+        if (folder is { } f) (args ??= [])[SyncEventArgs.Folder] = f;
+        if (action is { } a) (args ??= [])[SyncEventArgs.Action] = a;
         return new SyncEvent(_clock.UtcNow, kind, outcome, path, args);
     }
 }

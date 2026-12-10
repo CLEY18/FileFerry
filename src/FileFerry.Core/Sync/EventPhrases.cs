@@ -59,18 +59,18 @@ public static class EventPhrases
         EventKind.RunStarted => ("EventRunStarted", []),
         EventKind.RunCancelled => ("EventRunCancelled", []),
         EventKind.ResumeStopped => ("EventResumeStopped", [Count(e)]),
-        EventKind.ConflictDetected => (ConflictPhrase(Arg(e, "conflict")), []),
+        EventKind.ConflictDetected => (ConflictPhrase(Arg(e, SyncEventArgs.Conflict)), []),
         EventKind.NameFormCollision => ("EventNameFormCollision", []),
         EventKind.PlanSummary => ("EventPlanSummary", [Count(e)]),
         EventKind.AppliedBaseline => ("EventAppliedBaseline", [Count(e)]),
-        EventKind.RunStopped => ("EventRunStopped", [Arg(e, "detail")]),
-        EventKind.RunFailed => (FailPhrase(Arg(e, "label")), [Arg(e, "detail")]),
+        EventKind.RunStopped => ("EventRunStopped", [Arg(e, SyncEventArgs.Detail)]),
+        EventKind.RunFailed => (FailPhrase(Arg(e, SyncEventArgs.Label)), [Arg(e, SyncEventArgs.Detail)]),
         EventKind.StashPurged => ("EventStashPurged", [Count(e)]),
         EventKind.RemoteScanSkipped => ("EventRemoteScanSkipped", []),
-        EventKind.ConflictResolved => (ResolvePhrase(Arg(e, "side"), Arg(e, "action")), []),
+        EventKind.ConflictResolved => (ResolvePhrase(Arg(e, SyncEventArgs.Side), Arg(e, SyncEventArgs.Action)), []),
         // free text — its detail is the phrase; an unknown (future) kind — the visible key name
-        EventKind.FreeText => ("EventRaw", [Arg(e, "detail")]),
-        _ => ("Event" + e.Kind, [Arg(e, "detail")]),
+        EventKind.FreeText => ("EventRaw", [Arg(e, SyncEventArgs.Detail)]),
+        _ => ("Event" + e.Kind, [Arg(e, SyncEventArgs.Detail)]),
     };
 
     /// <summary>
@@ -79,12 +79,12 @@ public static class EventPhrases
     /// </summary>
     public static string ResolvePhrase(string side, string action = "") => action switch
     {
-        "rename" => side == "local" ? "EventResolvedFolderRenamedLocal" : "EventResolvedFolderRenamedServer",
-        "delete" => side == "local" ? "EventResolvedFolderDeletedLocal" : "EventResolvedFolderDeletedServer",
+        SyncEventArgs.Rename => side == SyncEventArgs.Local ? "EventResolvedFolderRenamedLocal" : "EventResolvedFolderRenamedServer",
+        SyncEventArgs.Delete => side == SyncEventArgs.Local ? "EventResolvedFolderDeletedLocal" : "EventResolvedFolderDeletedServer",
         _ => side switch
         {
-            "local" => "EventResolvedLocal",
-            "server" => "EventResolvedServer",
+            SyncEventArgs.Local => "EventResolvedLocal",
+            SyncEventArgs.Server => "EventResolvedServer",
             _ => "EventConflictResolved",
         },
     };
@@ -93,5 +93,5 @@ public static class EventPhrases
         e.Args is not null && e.Args.TryGetValue(name, out var raw) ? raw : string.Empty;
 
     private static object Count(SyncEvent e) =>
-        int.TryParse(Arg(e, "count"), out var n) ? n : 0;
+        int.TryParse(Arg(e, SyncEventArgs.Count), out var n) ? n : 0;
 }
