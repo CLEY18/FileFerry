@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text;
-using FileFerry.Client;
 using FileFerry.Client.Retry;
 using FileFerry.Client.WebDav;
 using FileFerry.Core.Domain;

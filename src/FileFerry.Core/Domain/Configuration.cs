@@ -83,7 +83,7 @@ public sealed record FolderPair(
     /// </summary>
     public static string LocalFolderName(string treeKey)
     {
-        var decoded = Uri.UnescapeDataString(treeKey ?? string.Empty);
+        var decoded = Uri.UnescapeDataString(treeKey);
         var separator = decoded.LastIndexOf(':');
         if (separator >= 0)
         {

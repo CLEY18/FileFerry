@@ -109,6 +109,22 @@ public sealed class StashIndexingLocalFileSystemTests
     }
 
     /// <summary>
+    /// The engine speaks one case-sensitive dialect about the buffer root (the planner, the
+    /// purger, the executor): a directory a case-insensitive provider named in another case
+    /// is a user folder to the planner — the indexer must not quietly adopt it.
+    /// </summary>
+    [Fact]
+    public async Task Path_equal_to_the_root_in_another_case_is_not_the_buffer()
+    {
+        await Seed("a.txt");
+        var lookalike = RelativePath.Parse("fileferry trash");
+
+        await _sut.CopyAsync(RelativePath.Parse("a.txt"), lookalike, CancellationToken.None);
+
+        Assert.Empty(_index.Added);
+    }
+
+    /// <summary>
     /// A directory delete of the buffer takes the files with it — the rows for the copies nested
     /// inside must not survive: a surviving row promises the buffer screen a restore of bytes
     /// the disk no longer holds.

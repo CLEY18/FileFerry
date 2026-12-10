@@ -1,4 +1,4 @@
-using FileFerry.Client;
+using FileFerry.Client.WebDav;
 using FileFerry.Core.Domain.Paths;
 
 namespace FileFerry.Client.Tests;
@@ -13,7 +13,6 @@ public sealed class WiringTests
     public void ClientAndCoreAreReferenced()
     {
         Assert.NotNull(typeof(RemotePath).Assembly);
-        Assert.Equal("FileFerry.Client", AssemblyMarker.Name);
+        Assert.Equal("FileFerry.Client", typeof(DavTransport).Assembly.GetName().Name);
     }
 }
-

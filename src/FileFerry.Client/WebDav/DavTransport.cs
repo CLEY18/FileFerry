@@ -143,6 +143,11 @@ internal sealed class DavTransport
             // the request reached the server - the answer did not reach us: a different sentence
             return Result<HttpResponseMessage, SyncError>.Failure(SyncError.Of(ErrorKind.Network, stall.Message, stall));
         }
+        catch (MissingTokenException missing)
+        {
+            // nothing was sent: the pair needs a fresh consent, the same door a 401 closes behind
+            return Result<HttpResponseMessage, SyncError>.Failure(SyncError.Of(ErrorKind.AuthExpired, missing.Message, missing));
+        }
         catch (Exception exc) when (IsNetworkFailure(exc, ct))
         {
             return Result<HttpResponseMessage, SyncError>.Failure(
@@ -270,6 +275,14 @@ internal sealed class DavTransport
     {
         using var request = requestFactory();
         var token = await _tokenProvider(ct).ConfigureAwait(false);
+        if (token is null)
+        {
+            // the vault answered empty: the credentials have rotted and the transport knows it
+            // before the wire does - an empty password is not something to advertise to servers
+            throw new MissingTokenException(
+                $"No app token in the vault for '{_userName}'; the request was not sent.");
+        }
+
         request.Headers.TryAddWithoutValidation(
             "Authorization",
             "Basic " + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{_userName}:{token}")));
@@ -309,4 +322,10 @@ internal sealed class DavTransport
     /// silent is not "a request that never reached the server".
     /// </summary>
     private sealed class AnswerStallException(string message) : Exception(message);
+
+    /// <summary>
+    /// The token provider answered <see langword="null"/>: the credentials are gone, and a
+    /// request built on an empty password would only ask the server to confirm it.
+    /// </summary>
+    private sealed class MissingTokenException(string message) : Exception(message);
 }

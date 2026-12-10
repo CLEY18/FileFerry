@@ -197,8 +197,8 @@ public sealed class StashIndexingLocalFileSystem : ILocalFileSystem
     }
 
     /// <summary>
-    /// Whether the path lies inside the pair's stash buffer (the root itself included).
+    /// Whether the path lies inside the pair's stash buffer (the root itself included) —
+    /// ordinal, the one dialect the planner, the purger and the executor speak.
     /// </summary>
-    private bool IsStashPath(RelativePath path) =>
-        path.EqualsIgnoreCase(_stashRoot) || path.StartsWith(_stashRoot);
+    private bool IsStashPath(RelativePath path) => path.StartsWith(_stashRoot);
 }

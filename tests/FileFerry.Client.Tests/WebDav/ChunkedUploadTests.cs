@@ -260,7 +260,44 @@ public sealed class ChunkedUploadTests : IDisposable
         Assert.Empty(_server.RequestLog);
     }
 
+    /// <summary>
+    /// A vault that answers empty means the credentials rotted — the transport knows before
+    /// sending: fail fast with AuthExpired instead of teaching the server about it with an
+    /// empty password.
+    /// </summary>
+    [Fact]
+    public async Task Null_token_is_refused_before_the_request_leaves()
+    {
+        var counter = new CountingHandler();
+        var transport = new DavTransport(
+            new HttpClient(counter),
+            new Uri("http://example.com/remote.php/dav/files/anna/"),
+            "anna",
+            static _ => Task.FromResult<string?>(null));
+
+        var sent = await transport.SendAsync(static () =>
+            new HttpRequestMessage(HttpMethod.Get, new Uri("http://example.com/remote.php/dav/files/anna/sync/")));
+
+        Assert.True(sent.IsFailure);
+        Assert.Equal(ErrorKind.AuthExpired, sent.Error.Kind);
+        Assert.Equal(0, counter.Requests);
+    }
+
     private static readonly CancellationToken CT = CancellationToken.None;
+
+    /// <summary>Handler counting the requests that reached the wire.</summary>
+    private sealed class CountingHandler : HttpMessageHandler
+    {
+        /// <summary>Requests seen on the wire.</summary>
+        public int Requests { get; private set; }
+
+        /// <inheritdoc />
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Requests++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+        }
+    }
 
     /// <summary>
     /// Deterministic "randomness" — so failures repeat.

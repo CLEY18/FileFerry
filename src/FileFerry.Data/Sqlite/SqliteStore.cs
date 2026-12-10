@@ -89,6 +89,11 @@ public sealed class SqliteStore : IAsyncDisposable
         await _migrateGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            if (_migrated)
+            {
+                return; // the losers of the first race stop here: the winner already walked the schema
+            }
+
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync(ct).ConfigureAwait(false);
 
