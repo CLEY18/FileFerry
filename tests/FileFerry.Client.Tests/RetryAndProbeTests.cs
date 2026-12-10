@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using FileFerry.Client;
 using FileFerry.Client.Retry;
+using FileFerry.Client.WebDav;
 using FileFerry.Core.Domain;
 using FileFerry.Core.Domain.Paths;
 using FileFerry.Core.Fakes;
@@ -298,6 +299,28 @@ public sealed class WebDavAvailabilityProbeTests
         var status = await new WebDavAvailabilityProbe(http).ProbeAsync(CancellationToken.None);
 
         Assert.Equal(ErrorKind.Unknown, status.Error.Kind);
+    }
+
+    /// <summary>
+    /// status.php is a few hundred bytes and answers before any trust exists: a balloon,
+    /// however well-formed, is refused at the transport cap - and the refusal stops the
+    /// reading instead of finishing the swallow first.
+    /// </summary>
+    [Fact]
+    public async Task Probe_BodyOverTheCap_RefusedWithoutReadingTheExcess()
+    {
+        var (content, bytesRead) = OversizedJson.Handshake(
+            "{ \"installed\": true, \"maintenance\": false, \"version\": \"34.0.3.2\" }");
+        var http = new HttpClient(new StubHandler(new HttpResponseMessage(HttpStatusCode.OK) { Content = content }))
+        {
+            BaseAddress = new Uri("http://cloud.example/"),
+        };
+
+        var status = await new WebDavAvailabilityProbe(http).ProbeAsync(CancellationToken.None);
+
+        Assert.Equal(ErrorKind.Unknown, status.Error.Kind);
+        Assert.True(bytesRead() <= DavTransport.MetadataBodyCapBytes + 128 * 1024,
+            $"the reader swallowed {bytesRead()} bytes - the cap was not enforced");
     }
 
     /// <summary>

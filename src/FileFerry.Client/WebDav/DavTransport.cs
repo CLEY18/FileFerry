@@ -186,7 +186,24 @@ internal sealed class DavTransport
     public static async Task<Result<string, SyncError>> ReadBodyCappedAsync(
         HttpResponseMessage response, string what, CancellationToken ct)
     {
-        await using var body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        // the body can die before the first read: a custom or buffered content surfaces the cut
+        // at acquisition, and unmapped it would escape through the Result contract just like a
+        // cut inside the loop - the network's verdict, retryable.
+        Stream acquired;
+        try
+        {
+            acquired = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception severed) when (
+            severed is IOException or HttpRequestException
+            || (severed is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            return Result<string, SyncError>.Failure(SyncError.Of(
+                ErrorKind.Network,
+                $"{what} broke mid-body: {severed.Message}", severed));
+        }
+
+        await using var body = acquired;
         using var collected = new MemoryStream();
         var block = new byte[81_920];
         long total = 0;

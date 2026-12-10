@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using FileFerry.Client.WebDav;
 using FileFerry.Core.Domain;
 using FileFerry.Core.Ports;
 
@@ -23,9 +24,19 @@ public sealed class WebDavAvailabilityProbe(HttpClient http) : IAvailabilityProb
         try
         {
             using var response = await http.GetAsync("status.php", HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-            var body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            var body = await DavTransport.ReadBodyCappedAsync(response, "status.php", ct).ConfigureAwait(false);
+            if (body.IsFailure)
+            {
+                // a verdict from inside the body keeps the probe's contract: a pipe that broke
+                // or fell silent says the server does not answer; the cap refusing the balloon
+                // says the answer cannot be trusted
+                return Result<ServerStatus, SyncError>.Failure(
+                    body.Error.Kind == ErrorKind.Network
+                        ? SyncError.Of(ErrorKind.ServerGone, body.Error.Message)
+                        : body.Error);
+            }
 
-            var payload = await JsonSerializer.DeserializeAsync<StatusResponse>(body, Json, ct).ConfigureAwait(false);
+            var payload = JsonSerializer.Deserialize<StatusResponse>(body.Value, Json);
             if (payload is null || string.IsNullOrWhiteSpace(payload.Version))
             {
                 return Result<ServerStatus, SyncError>.Failure(SyncError.Of(

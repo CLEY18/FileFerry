@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using FileFerry.Client.LoginFlow;
 using FileFerry.Client.Retry;
+using FileFerry.Client.WebDav;
 using FileFerry.ContractTests;
 using FileFerry.Core.Domain;
 using FileFerry.Core.Ports;
@@ -399,6 +400,26 @@ public sealed class LoginFlowV2ClientTests
         {
             listener.Stop();
         }
+    }
+
+    /// <summary>
+    /// The pre-auth handshake reads under the transport's ceiling like every other body: a
+    /// valid shape grown past the cap describes a broken - or hostile - server, and the excess
+    /// beyond the cap must never be read at all.
+    /// </summary>
+    [Fact]
+    public async Task Start_InitBodyOverTheCap_RefusedWithoutReadingTheExcess()
+    {
+        var (content, bytesRead) = OversizedJson.Handshake(
+            "{\"login\":\"https://cloud.example/f\",\"poll\":{\"token\":\"t\",\"endpoint\":\"https://cloud.example/poll\"}}");
+        var flow = new LoginFlowV2Client(new HttpClient(new ScriptedHandler(
+            () => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content }))));
+
+        var result = await flow.StartAsync(ServerBase, CT);
+
+        Assert.True(result.IsFailure);
+        Assert.True(bytesRead() <= DavTransport.MetadataBodyCapBytes + 128 * 1024,
+            $"the reader swallowed {bytesRead()} bytes - the cap was not enforced");
     }
 
     /// <summary>

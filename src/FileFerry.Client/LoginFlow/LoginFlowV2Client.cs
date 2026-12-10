@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FileFerry.Client.Retry;
@@ -24,6 +23,9 @@ public sealed class LoginFlowV2Client : ILoginFlow
     private readonly LoginFlowOptions _options;
     private readonly ITaskDelay _delay;
 
+    // the wire contract: web defaults (case-insensitive camelCase)
+    private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web);
+
     /// <summary>
     /// Creates the client; <paramref name="delay"/> is the pause mechanics (deterministic in tests).
     /// </summary>
@@ -46,7 +48,8 @@ public sealed class LoginFlowV2Client : ILoginFlow
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, initUrl);
             request.Headers.TryAddWithoutValidation("User-Agent", _options.UserAgent);
-            response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
+            response = await _httpClient.SendAsync(
+                request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         }
         catch (Exception exc) when (IsNetworkFailure(exc, ct))
         {
@@ -61,7 +64,7 @@ public sealed class LoginFlowV2Client : ILoginFlow
                     DavTransport.ToSyncError("POST login/v2", initUrl.Host, response));
             }
 
-            var init = await ReadJsonAsync<InitResponse>(response, ct).ConfigureAwait(false);
+            var init = await ReadJsonAsync<InitResponse>(response, "login/v2", ct).ConfigureAwait(false);
             if (init is null || init.Login is null || init.Poll?.Token is null || init.Poll.Endpoint is null)
             {
                 return Result<LoginChallenge, SyncError>.Failure(SyncError.Of(
@@ -120,7 +123,7 @@ public sealed class LoginFlowV2Client : ILoginFlow
                     DavTransport.ToSyncError("POST login poll", challenge.PollEndpoint.Host, response));
             }
 
-            var poll = await ReadJsonAsync<PollResponse>(response, ct).ConfigureAwait(false);
+            var poll = await ReadJsonAsync<PollResponse>(response, "login poll", ct).ConfigureAwait(false);
             if (poll?.LoginName is null || poll.AppPassword is null)
             {
                 return Result<LoginPollOutcome, SyncError>.Failure(SyncError.Of(
@@ -185,7 +188,8 @@ public sealed class LoginFlowV2Client : ILoginFlow
                 Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = challenge.PollToken }),
             };
             request.Headers.TryAddWithoutValidation("User-Agent", _options.UserAgent);
-            response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
+            response = await _httpClient.SendAsync(
+                request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         }
         catch (Exception exc) when (IsNetworkFailure(exc, ct))
         {
@@ -207,18 +211,24 @@ public sealed class LoginFlowV2Client : ILoginFlow
     private static Uri Normalize(Uri serverBaseUrl)
         => new(serverBaseUrl.GetLeftPart(UriPartial.Path).TrimEnd('/') + "/");
 
-    private static async Task<T?> ReadJsonAsync<T>(HttpResponseMessage response, CancellationToken ct)
+    private static async Task<T?> ReadJsonAsync<T>(HttpResponseMessage response, string what, CancellationToken ct)
     {
+        var body = await DavTransport.ReadBodyCappedAsync(response, what, ct).ConfigureAwait(false);
+        if (body.IsFailure)
+        {
+            // a body the ceiling refused or the pipe lost mid-way is simply "not the answer"
+            return default;
+        }
+
         try
         {
-            return await response.Content.ReadFromJsonAsync<T>(cancellationToken: ct).ConfigureAwait(false);
+            return JsonSerializer.Deserialize<T>(body.Value, Wire);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            // the port speaks results, not exceptions: an HTML page instead of JSON, a body the
-            // transport cut mid-stream - whatever the reader calls it - is simply "not the
-            // answer", and the flow maps that as "not Nextcloud". Only the caller's own
-            // cancellation passes through: it is an order, not a broken answer.
+            // the port speaks results, not exceptions: an HTML page instead of JSON - whatever
+            // the parser calls it - is simply "not the answer", and the flow maps that as
+            // "not Nextcloud".
             return default;
         }
     }
