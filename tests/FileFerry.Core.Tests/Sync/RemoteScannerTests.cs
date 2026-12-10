@@ -64,6 +64,37 @@ public sealed class RemoteScannerTests
         Assert.Single(scan.Value, static s => s.Path.ToString() == "keep"); // no duplicate directory entry
     }
 
+    /// <summary>
+    /// A duplicated baseline row folds to the newer entry — the same rule every other index of
+    /// the engine follows: a stale first row must not disown the fresh ETag and force a descent
+    /// into a subtree the server says is unchanged.
+    /// </summary>
+    [Fact]
+    public async Task Pruning_DuplicatedBaselineRow_FoldsToTheNewer()
+    {
+        var remote = new InMemoryRemoteStore();
+        await remote.SeedAsync(RemotePath.Parse("sync/keep/x.txt"), new MemoryStream([1]), CancellationToken.None);
+
+        var rootList = (await remote.ListAsync(Root, CancellationToken.None)).Value;
+        var keepEtag = rootList.Single(static e => e.Path.Name == "keep").ETag!;
+        var baseline = new[]
+        {
+            new FileSnapshot(
+                RelativePath.Parse("keep"), EntryKind.Directory, 0,
+                new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), "STALE"),
+            new FileSnapshot(
+                RelativePath.Parse("keep"), EntryKind.Directory, 0,
+                new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero), keepEtag),
+            new FileSnapshot(RelativePath.Parse("keep/x.txt"), EntryKind.File, 1, ETag: "\"x1\""),
+        };
+
+        var counter = new CountingBrowser(remote);
+        var scan = await RemoteScanner.ScanAsync(counter, Root, baseline, CancellationToken.None);
+
+        Assert.True(scan.IsSuccess);
+        Assert.DoesNotContain("sync/keep", counter.Listed); // the winner is the fresh row: the subtree is pruned
+    }
+
     [Fact]
     public async Task Pruning_Descends_WhenCollectionEtagChanged()
     {

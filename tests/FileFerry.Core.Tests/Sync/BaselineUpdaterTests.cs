@@ -2,6 +2,7 @@ using System.Text;
 using FileFerry.Core.Domain;
 using FileFerry.Core.Domain.Paths;
 using FileFerry.Core.Fakes;
+using FileFerry.Core.Ports;
 using FileFerry.Core.Sync;
 using FileFerry.Core.Sync.Execution;
 
@@ -149,6 +150,68 @@ public sealed class BaselineUpdaterTests
         Assert.Null(rows["b.txt"].ContentHash);
         Assert.Equal("OLD", rows["c.txt"].ETag); // existing evidence is sacred
         Assert.False(rows.ContainsKey("d.txt")); // the scan seeds no new rows — only applied operations do 
+    }
+
+    /// <summary>
+    /// The quiet run on a big tree: the storage answers ordered by path text, the replacement
+    /// is written depth-first, so a list comparison is never identity — the rewrite would repeat
+    /// forever while saying the same thing.
+    /// </summary>
+    [Fact]
+    public async Task ApplyAsync_ProjectionIdenticalToStored_SkipsTheReplacement()
+    {
+        var state = new CountingBaselineWrites(new InMemorySyncStateRepository());
+        var pairId = Guid.NewGuid();
+        var t = new DateTimeOffset(2026, 11, 14, 0, 0, 0, TimeSpan.Zero);
+        await state.ReplaceBaselineAsync(pairId,
+            [
+                new FileSnapshot(RelativePath.Parse("a"), EntryKind.Directory, 0, t),
+                new FileSnapshot(RelativePath.Parse("a/b.txt"), EntryKind.File, 3, t),
+                new FileSnapshot(RelativePath.Parse("ab.txt"), EntryKind.File, 3, t),
+            ],
+            CancellationToken.None);
+        var writesBefore = state.Replacements;
+
+        await new BaselineUpdater(state, new StashPolicy(new StashPolicyOptions()))
+            .ApplyAsync(pairId, [], ct: CancellationToken.None);
+
+        Assert.Equal(writesBefore, state.Replacements);
+    }
+
+    /// <summary>
+    /// Storage that counts baseline replacements.
+    /// </summary>
+    private sealed class CountingBaselineWrites(ISyncStateRepository inner) : ISyncStateRepository
+    {
+        private int _replacements;
+
+        /// <summary>How many times the baseline was rewritten.</summary>
+        public int Replacements => Volatile.Read(ref _replacements);
+
+        public Task ReplaceBaselineAsync(Guid pairId, IReadOnlyList<FileSnapshot> baseline, CancellationToken ct)
+        {
+            Interlocked.Increment(ref _replacements);
+            return inner.ReplaceBaselineAsync(pairId, baseline, ct);
+        }
+
+        public Task SaveRunLogAsync(SyncRunLog runLog, CancellationToken ct) => inner.SaveRunLogAsync(runLog, ct);
+
+        public Task<IReadOnlyList<FileSnapshot>> LoadBaselineAsync(Guid pairId, CancellationToken ct) =>
+            inner.LoadBaselineAsync(pairId, ct);
+
+        public Task AppendJournalAsync(Guid pairId, JournalEntry entry, CancellationToken ct) =>
+            inner.AppendJournalAsync(pairId, entry, ct);
+
+        public Task AppendJournalBatchAsync(Guid pairId, IReadOnlyList<JournalEntry> entries, CancellationToken ct) =>
+            inner.AppendJournalBatchAsync(pairId, entries, ct);
+
+        public Task<IReadOnlyList<JournalEntry>> LoadJournalAsync(Guid pairId, CancellationToken ct) =>
+            inner.LoadJournalAsync(pairId, ct);
+
+        public Task ClearJournalAsync(Guid pairId, CancellationToken ct) => inner.ClearJournalAsync(pairId, ct);
+
+        public Task<IReadOnlyList<SyncRunLog>> RecentRunsAsync(Guid pairId, int limit, CancellationToken ct) =>
+            inner.RecentRunsAsync(pairId, limit, ct);
     }
 
     /// <summary>

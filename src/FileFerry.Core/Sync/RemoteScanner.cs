@@ -24,7 +24,7 @@ public static class RemoteScanner
     public static async Task<Result<IReadOnlyList<FileSnapshot>, SyncError>> ScanAsync(
         IRemoteBrowser remote, RemotePath root, IReadOnlyList<FileSnapshot> baseline, CancellationToken ct)
     {
-        var baselineIndex = baseline.DistinctBy(static s => s.Path).ToDictionary(static s => s.Path, static s => s);
+        var baselineIndex = SnapshotIndex.From(baseline);
         var found = new List<FileSnapshot>();
         var queue = new Queue<RemotePath>();
         queue.Enqueue(root);

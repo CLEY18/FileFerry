@@ -106,14 +106,17 @@ public sealed class BaselineUpdater(ISyncStateRepository state, IStashPolicy sta
             BackfillEvidence(projected, scanned, etag: null, hash: scanned.ContentHash);
         }
 
-        var ordered = new List<FileSnapshot>(projected.Values);
-        ordered.Sort(static (a, b) => a.Path.CompareTo(b.Path));
-        if (current.SequenceEqual(ordered))
+        // stored rows arrive ordered by path text, the replacement is written depth-first:
+        // identity is a per-path question, never a list comparison
+        if (projected.Count == indexed.Count
+            && projected.All(entry =>
+                indexed.TryGetValue(entry.Key, out var stored) && stored.Equals(entry.Value)))
         {
-            return; // LoadBaseline returns the same path order the replacement writes: equality here
-                    // means the stored rows already say exactly what this run would say
+            return;
         }
 
+        var ordered = new List<FileSnapshot>(projected.Values);
+        ordered.Sort(static (a, b) => a.Path.CompareTo(b.Path));
         await state.ReplaceBaselineAsync(pairId, ordered, ct).ConfigureAwait(false);
     }
 
