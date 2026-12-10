@@ -72,12 +72,48 @@ public abstract class LocalFileSystemContract
         var seen = Assert.Single(scan.Value, s => s.Path.Equals(path));
 
         Assert.Equal(written.Value.Size, seen.Size);
-        if (written.Value.ModifiedAt is not null && seen.ModifiedAt is not null)
-        {
-            var drift = (written.Value.ModifiedAt - seen.ModifiedAt).Value;
-            Assert.True(drift <= TimeSpan.FromSeconds(1) && drift >= TimeSpan.FromSeconds(-1),
-                $"mtime from write ({written.Value.ModifiedAt}) and from scan ({seen.ModifiedAt}) differ by more than a second");
-        }
+        AssertEvidenceAgreesWithScan(written.Value.ModifiedAt, seen.ModifiedAt);
+    }
+
+    /// <summary>
+    /// The copy's evidence obeys the same law as the write's: the file system stamped the
+    /// copy's own mtime and the scan shows exactly it, in UTC — a proof read as local time
+    /// shifts the baseline by hours and the copy re-uploads forever.
+    /// </summary>
+    [Fact]
+    public async Task Copy_SnapshotAgreesWithScan_Evidence()
+    {
+        var fs = Create();
+        var source = RelativePath.Parse("origin.txt");
+        var target = RelativePath.Parse("copies/copy.txt");
+        await fs.WriteAsync(source, new MemoryStream([1, 2, 3]), CancellationToken.None);
+
+        var copied = await fs.CopyAsync(source, target, CancellationToken.None);
+        copied.AssertOk();
+
+        var scan = await fs.SnapshotAsync(CancellationToken.None);
+        scan.AssertOk();
+        var seen = Assert.Single(scan.Value, s => s.Path.Equals(target));
+
+        Assert.Equal(copied.Value.Size, seen.Size);
+        AssertEvidenceAgreesWithScan(copied.Value.ModifiedAt, seen.ModifiedAt);
+    }
+
+    /// <summary>
+    /// Evidence law: a produced mtime carries the zero (UTC) offset and agrees with the scan
+    /// within a second. Any other offset was read as local time somewhere, and a baseline
+    /// built on it sees a phantom change on every next scan.
+    /// </summary>
+    private static void AssertEvidenceAgreesWithScan(DateTimeOffset? produced, DateTimeOffset? scanned)
+    {
+        Assert.NotNull(produced);
+        Assert.Equal(TimeSpan.Zero, produced.Value.Offset);
+        Assert.NotNull(scanned);
+        Assert.Equal(TimeSpan.Zero, scanned.Value.Offset);
+
+        var drift = produced.Value - scanned.Value;
+        Assert.True(drift <= TimeSpan.FromSeconds(1) && drift >= TimeSpan.FromSeconds(-1),
+            $"evidence ({produced}) and scan ({scanned}) differ by more than a second");
     }
 
     /// <summary>

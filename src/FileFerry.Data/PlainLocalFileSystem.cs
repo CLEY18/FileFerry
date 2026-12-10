@@ -214,10 +214,11 @@ public sealed class PlainLocalFileSystem : ILocalFileSystem
             }
 
             File.Move(tmp, fullTo, overwrite: true); // atomic rename over the target, same as the write
-            // evidence as written: the file system stamped the copy's own mtime, the scan will show exactly it
+            // evidence as written: the file system stamped the copy's own mtime, the scan will show exactly it;
+            // the explicit zero offset binds the proof to UTC by the text, not by the runtime's Kind convention
             var info = new FileInfo(fullTo);
             return Result<FileSnapshot, SyncError>.Success(new FileSnapshot(
-                to, EntryKind.File, info.Length, info.LastWriteTimeUtc));
+                to, EntryKind.File, info.Length, new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero)));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
